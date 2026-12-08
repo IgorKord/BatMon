@@ -58,7 +58,7 @@ char FW_PartNumber[] = "826-509A";	// IK20230706 must be in RAM and not the char
 char FW_PartNumber[] = "826-501A";	// IK20230706 must be in RAM and not the char* for printf
 #endif //#ifdef LAST_GASP
 
-char FW_Date[] = "07-Dec-2026";		// IK20230706 must be in RAM for printf
+char FW_Date[] = "08-Dec-2026";		// IK20230706 must be in RAM for printf
 #define FW_ver_float ((float)(FW_VERSION) + 0.01f)/10.0f
 float CommFWversion;				// to be shown as float on LED, "3.0", initialization to 'FW_ver_float' in init()
 
@@ -2967,10 +2967,10 @@ float CalculateRtoGround_Ohm(void) {
 #endif
 	// avoid division by zero here
 	if (V_GF == 0)
-		return 1.0E9f; // in Ohms
+		return R_MAX; //1.0E6f; // in Ohms
 	vgf_min = 0.5f * R_O * V_bat / (R_MAX + (0.5f * R_O));
 	if (fabsf(V_GF) < vgf_min)
-		return 1.0E9f; // in Ohms
+		return R_MAX; //1.0E6f; // in Ohms
 	else
 		R_leak = 0.5f * R_O * (V_bat - fabsf(V_GF)) / (V_GF);
 	return R_leak; // in Ohms
@@ -3139,7 +3139,9 @@ void CalibrationSteps(uint16 RawADCcounts)
 
 	if (measurement_ID == ADC_RIPPLE_CURRENT)
 	{
-		if ((Display_Info.Status & DISP_SELECTED_3PH_BIT) == 0)	// if single phase selected
+      float ripI;
+
+      if ((Display_Info.Status & DISP_SELECTED_3PH_BIT) == 0)	// if single phase selected
 			CalStructPtr = &SysData.RippleCurr1ph;						// 1-phase address
 		else //if ((display_status & DISP_SELECTED_3PH_BIT))				// if three phase selected
 			CalStructPtr = &SysData.RippleCurr3ph;						// 3-phase address
@@ -3158,17 +3160,17 @@ void CalibrationSteps(uint16 RawADCcounts)
 		// 1st order Low Pass Filtering
 		filtered_ripple_i_f = last_ripple_i_f * (1 - LPF_factor) + LPF_factor * RawADC_f;
 		last_ripple_i_f = RawADC_f;
-		debug_f1 = filtered_ripple_i_f;//-!- IK20260722 removed multiplier *0.000449f;
+		//debug_f1 = filtered_ripple_i_f;//-!- IK20260722 removed multiplier *0.000449f;
 
-		debug_f2 = LinInterpolation(debug_f1, CalStructPtr);
+		 ripI = LinInterpolation(filtered_ripple_i_f, CalStructPtr);
 
 		// Test for -Infinity, +Infinity and Not a Number.
-		if (isnan(debug_f2))
+		if (isnan(ripI))
 			rt.OutData.measured.ripple_mA_f = 0;
-		else if ((debug_f2 > 9999) || (debug_f2 < 0))
+		else if ((ripI > 9999) || (ripI < 0))
 			rt.OutData.measured.ripple_mA_f = 1;
 		else
-			rt.OutData.measured.ripple_mA_f = debug_f2;
+			rt.OutData.measured.ripple_mA_f = ripI;
 	}
 
 	if (measurement_ID == ADC_RIPPLE_VOLTAGE)  // ADC_counts: RipV measured with MM = 484 mV @120Hz,
