@@ -227,22 +227,24 @@ extern __eeprom  SYS_SPECIFIC_DATA EEPROM_SysData;// located in EEPROM @ EE_SYS_
 
 typedef struct          // this structure must be initialized
 {
-	float zero_f;				// ADC channel #0 is not used
-	float battery_voltage_f;	// ADC channel #1 converted to Volts, 145V saved as 145.00
-	float G_fault_voltage_f;	// ADC channel #2 converted to Volts
-	float minus_gnd_volts_f;	// ADC channel #3 converted to Volts
-	float plus_gnd_volts_f;		// ADC channel #4 is not used, +GndV is calculated
-	float ripple_mV_f;			// ADC channel #5 converted to mVolts IK20251119: 216 mV = 148 counts
-	float ripple_mA_f;			// ADC channel #5 converted to mAmpers
-	//float zero_f2;			// ADC channel #7 is not used
-	float GF_Resistance_Ohm;	// IK20261102 removed ADC channel #7, added GF resistance
-}Measurements_f;
+	float zero_f;				// [0] ADC channel #0 is not used
+	float battery_voltage_f;	// [1] ADC channel #1 converted to Volts, 145V saved as 145.00
+	float G_fault_voltage_f;	// [2] ADC channel #2 converted to Volts
+	float minus_gnd_volts_f;	// [3] ADC channel #3 converted to Volts
+	float plus_gnd_volts_f;		// [4] ADC channel #4 is not used, +GndV is calculated
+	float ripple_mA_f;			// [5] ADC channel #6 converted to mAmpers
+	float ripple_mV_f;			// [6] ADC channel #5 converted to mVolts IK20251119: 216 mV = 148 counts
+	float GF_Resistance_Ohm;	// [7] IK20261102 removed ADC channel #7, added GF resistance
+}Measurements_f; // 8 floats
+#define TOTAL_ADC_CHANNELS  8
+#define MAX_ADC_CHANNEL   (TOTAL_ADC_CHANNELS-1)
 
-typedef union          // this union is an alias of a structure, allows to acsess Calibr2points members as if they are in array of floats.
+#define GF_RESISTANCE_INDEX MAX_ADC_CHANNEL 
+typedef union          // this union is an alias of a structure, allows to access Measurements_f members as if they are in array of floats.
 {
 	float measurement_f[8];
-	Measurements_f measured;
-} MeasuredData;
+	Measurements_f measured; // 8 floats
+} MeasuredData; // 8 floats
 typedef union  {
 	uint16 AlarmTimer[NUM_ALARMS];
 	struct {
@@ -250,8 +252,8 @@ typedef union  {
 		uint16 low_bat_tmr;							// index[1] Grace period Low Battery Voltage detection counter
 		uint16 pgf_tmr;								// index[2] Grace period Positive Ground Fault detection counter
 		uint16 mgf_tmr;								// index[3] Grace period Negative Ground Fault detection counter
-		uint16 ripple_v_tmr;						// index[4] Grace period Ripple Voltage detection counter
 		uint16 ripple_i_tmr;						// index[5] Grace period Ripple Current detection counter
+		uint16 ripple_v_tmr;						// index[4] Grace period Ripple Voltage detection counter
 		uint16 ac_tmr;								// index[6] Grace period High Z (impedance) detection counter
 		uint16 hi_z_tmr;							// index[7] Grace period AC loss detection counter
 		uint16 e_bat_tmr;							// index[8] Grace period Last gasp detectioncounter

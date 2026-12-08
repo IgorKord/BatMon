@@ -1,5 +1,6 @@
 20261208 
-IK&KM changed max GF resistance shown from 1e9 (theraOhnm) to 1.0E6 (MegaOhm)
+IK&KM changed max GF resistance shown from 1.0E9 (TheraOhnm) to 1.0E6 (MegaOhm)
+>>> debugged 'adch' command, now it shows correct ADC channel counts and value in volts.
 
 20261207 IK
 Debugged voltage calibration.

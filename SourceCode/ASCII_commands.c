@@ -1060,18 +1060,37 @@ void Echo_Enab_Disab(void)
 void Show_ADCcounts_and_Volts(void)
 {
 	uint8 ch;
+	// ADC_buff[0] not connected, 
+	// ADC_buff[1] Battery, 
+	// ADC_buff[2] Fault, 
+	// ADC_buff[3] -GndBus, 
+	// ADC_buff[4] not connected, 
+	// ADC_buff[5] RipCurr, 
+	// ADC_buff[6] RipVolt, 
+	// ADC_buff[7] not connected
 	//	cputs(" Channel  |NotConn|Battery| Fault | -GND  |NotConn|RipCurr|RipVolt|NotConn\r\nADC counts");
-	cputs(" Channel  |NotConn|Battery| Fault |-GndBus|NC/+Bus|RipCurr|RipVolt|GFR_Ohm");
+	//ADC_buff[index] ADC[1]  ADC[2]  ADC[3] ADC[4]nc  ADC[5]  ADC[6]  ADC[7]nc
+	cputs(" Channel  |Battery| Fault |-GndBus|NC/+Bus|RipCurr|RipVolt|GFR_Ohm"); //IK20261208 removed channel 0 from output, added GFR_Ohm
 	cputs("\r\nADC counts");
-	for (ch = 0; ch < 7; ch++) {
+	for (ch = 1; ch <= MAX_ADC_CHANNEL-1; ch++)  //IK20261208 started from channel 1
+	{
 		printf("| %5d ", rt.ADC_buff[ch]);
 	}
 
+	//float zero_f;				// [0] ADC channel #0 is not used
+	//float battery_voltage_f;	// [1] ADC channel #1 converted to Volts, 145V saved as 145.00
+	//float G_fault_voltage_f;	// [2] ADC channel #2 converted to Volts
+	//float minus_gnd_volts_f;	// [3] ADC channel #3 converted to Volts
+	//float plus_gnd_volts_f;	// [4] ADC channel #4 is not used, +GndV is calculated
+	//float ripple_mA_f;		// [6] ADC channel #6 converted to mAmpers
+	//float ripple_mV_f;		// [5] ADC channel #5 converted to mVolts IK20251119: 216 mV = 148 counts
+	//float GF_Resistance_Ohm;	// [7] IK20261102 removed ADC channel #7, added GF resistance
 	cputs("\n\r Value    ");
-	for (ch = 0; ch < 7; ch++) {
+	for (ch = 1; ch <= MAX_ADC_CHANNEL-1; ch++) //IK20261208 started from channel 1
+	{
 		printf("| %5.1f ", rt.OutData.measurement_f[ch]);
 	}
-	printf("| %1.3e", rt.OutData.measurement_f[7]); // print GF resistance in scientific notation
+	printf("| %1.2E", rt.OutData.measurement_f[GF_RESISTANCE_INDEX]); // print GF resistance in scientific notation
 }
 
 /*************************************************************/
