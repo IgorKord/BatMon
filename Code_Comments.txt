@@ -1,3 +1,12 @@
+20261207 IK
+Debugged voltage calibration.
+RVV calibration for 1ph: X1=27, Y1=40; X2=210, Y2=300 - TOO LOW ADC counts !!!
+RVV CAL is not precise
+>>>NEED: show calibrated voltage sent to controller  while calibrationg, e.g., sending 30 mV RVV -> show what received, 30.0
+>>>Verify that switching 1 or 3 phase does not need manual change of phase on BatMon menu.
+>>> SCAN command after restart shows 0 period but should be 2 sec.
+
+
 20261125 
 >>>NEED CHECKING calibration sets 13000 on BM instead of 130.00
 Calibration is off by 1000: when I calibrate, I set a voltage on power supply, say 80V. The precision multimeter reads that voltage, say, 80.02V,

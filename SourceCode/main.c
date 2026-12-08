@@ -58,7 +58,7 @@ char FW_PartNumber[] = "826-509A";	// IK20230706 must be in RAM and not the char
 char FW_PartNumber[] = "826-501A";	// IK20230706 must be in RAM and not the char* for printf
 #endif //#ifdef LAST_GASP
 
-char FW_Date[] = "05-Nov-2026";		// IK20230706 must be in RAM for printf
+char FW_Date[] = "07-Dec-2026";		// IK20230706 must be in RAM for printf
 #define FW_ver_float ((float)(FW_VERSION) + 0.01f)/10.0f
 float CommFWversion;				// to be shown as float on LED, "3.0", initialization to 'FW_ver_float' in init()
 
@@ -3078,7 +3078,7 @@ void CalibrationSteps(uint16 RawADCcounts)
 			b = ((1.135f * SysData.CurrentOut_I420.Y1_lowCalibrVal * (float)SysData.NV_UI.V20) -
 				(2.95f * SysData.CurrentOut_I420.Y2_highCalibrVal * (float)SysData.NV_UI.V4)) * ReciprocalDeltaV_f;
 		}
-		tmp_result = (a * (rt.OutData.measured.battery_voltage_f  * 0.001f) + b) * 65535;
+		tmp_result = (a * (rt.OutData.measured.battery_voltage_f) + b) * 65535;
 		if ((rt.i_cal_active == true) && (rt.cal_20mA_eqT_4mA_eqF == FALSE))		// calibrating 0 or 4 ma (low point)
 		{
 			tmp_result = SysData.CurrentOut_I420.Y1_lowCalibrVal * 65535;

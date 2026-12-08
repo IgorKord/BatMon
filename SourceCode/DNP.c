@@ -1396,6 +1396,7 @@ void DNP_App(void)
 {
 	uint8 i, j;
 	long tmp_cal;
+	float float_cal;
 	Uchar DNP_point_CmdCode;
 
 	send_dnp = SEND_NOTHING;   //init to send nothing
@@ -1718,9 +1719,11 @@ void DNP_App(void)
 					iien2 = GOOD_APDU;            //good function & object
 					// Convert received 4 bytes into long
 					tmp_cal = ((long)object_string[obj_ptr + 9]) << 24;
-					tmp_cal = tmp_cal + ((long)object_string[obj_ptr + 8] << 16);
-					tmp_cal = tmp_cal + ((long)object_string[obj_ptr + 7] << 8);
-					tmp_cal = tmp_cal + (long)object_string[obj_ptr + 6];
+					tmp_cal += ((long)object_string[obj_ptr + 8] << 16);
+					tmp_cal += ((long)object_string[obj_ptr + 7] << 8);
+					tmp_cal += (long)object_string[obj_ptr + 6];
+
+					float_cal = ((float)tmp_cal) * 0.001f; // IK20261207 convert mV transfered via DNP to Volts
 
 					//-!- change protocol by DNP command
 					// IK20260212 Protocol switching from DNP commands
@@ -1794,9 +1797,9 @@ void DNP_App(void)
 						if (rt.i_cal_active == TRUE)					// make it so
 						{
 							if (rt.cal_20mA_eqT_4mA_eqF == TRUE)
-								SysData.CurrentOut_I420.Y2_highCalibrVal = (float)(tmp_cal * 0.00001f);	// IK20251110 it is duty cycle of PWM
+								SysData.CurrentOut_I420.Y2_highCalibrVal = (float_cal * 0.01f);	// IK20251110 it is duty cycle of PWM
 							else
-								SysData.CurrentOut_I420.Y1_lowCalibrVal = (float)(tmp_cal * 0.00001f);	// IK20241205 replaced division / 100000 with multiplication);
+								SysData.CurrentOut_I420.Y1_lowCalibrVal = (float_cal * 0.01f);	// IK20241205 replaced division / 100000 with multiplication);
 						}
 						break;
 					default:											// No handler for the DNP_point_CmdCode, error
@@ -1813,31 +1816,31 @@ void DNP_App(void)
 					// **** if tmp_cal value is greater than unit type volts -> converted to mV; example (48 V -> 48000 mV)
 					// or for RV or RI tmp_cal is above 51 mV(or mA)
 					// it is concidered  high point calibration, indicated by cal_status bit 2 is set
-					if ((tmp_cal > ((long)SysData.NV_UI.unit_type * 1000)) // convert unit_type in Volts to mV
+					if (((long)float_cal > ((long)SysData.NV_UI.unit_type)) // comparet unit_type in Volts with received calibration volts
 						|| ((tmp_cal > 51) && ((tmp_cal_step == ADC_RIPPLE_VOLTAGE) || (tmp_cal_step == ADC_RIPPLE_CURRENT))))	// tmp_cal_step= 5 or 6
 					{
 						switch (tmp_cal_step)
 						{
 						case ADC_BATT_VOLTS:
-							SysData.BatteryVolts.Y2_highCalibrVal = (float)tmp_cal;
+							SysData.BatteryVolts.Y2_highCalibrVal = float_cal;
 							break;
 						case ADC_FAULT_VOLTS:
-							SysData.FaultVolts.Y2_highCalibrVal = (float)tmp_cal;
+							SysData.FaultVolts.Y2_highCalibrVal = float_cal;
 							break;
 						case ADC_MINUS_GND_VOLTS:
-							SysData.MinusGndVolts.Y2_highCalibrVal = (float)tmp_cal;
+							SysData.MinusGndVolts.Y2_highCalibrVal = float_cal;
 							break;
 						case ADC_RIPPLE_CURRENT:
 							if (rt.ripple_calibration_phase == CalibrateSinglePhase) // 1 phase calibration == 127
-								SysData.RippleCurr1ph.Y2_highCalibrVal = (float)tmp_cal;	// 1-ph, set test mA received with cal command, example 120 mA
+								SysData.RippleCurr1ph.Y2_highCalibrVal = float_cal;	// 1-ph, set test mA received with cal command, example 120 mA
 							else           // can be not 127, means 0 or 255, where 0 means NOT_IN_CALIBRATION, and 255 means 3Phase_Calibration
-								SysData.RippleCurr3ph.Y2_highCalibrVal = (float)tmp_cal;
+								SysData.RippleCurr3ph.Y2_highCalibrVal = float_cal;
 							break;
 						case ADC_RIPPLE_VOLTAGE:
 							if (rt.ripple_calibration_phase == CalibrateSinglePhase)
-								SysData.RippleVolts1ph.Y2_highCalibrVal = (float)tmp_cal * 0.001f;	// 1-ph, set test mV received with cal command coverted to Volts, example 500 mV
+								SysData.RippleVolts1ph.Y2_highCalibrVal = float_cal;	// 1-ph, set test mV received with cal command coverted to Volts, example 500 mV
 							else
-								SysData.RippleVolts3ph.Y2_highCalibrVal = (float)tmp_cal * 0.001f;
+								SysData.RippleVolts3ph.Y2_highCalibrVal = float_cal;
 							break;
 						}
 						cal_status |= RECEIVED_EXT_HI_VALUE;						// = setBit(cal_status, Bit_1);
@@ -1848,25 +1851,25 @@ void DNP_App(void)
 						switch (tmp_cal_step)
 						{
 						case ADC_BATT_VOLTS:
-							SysData.BatteryVolts.Y1_lowCalibrVal = (float)tmp_cal;
+							SysData.BatteryVolts.Y1_lowCalibrVal = float_cal;
 							break;
 						case ADC_FAULT_VOLTS:
-							SysData.FaultVolts.Y1_lowCalibrVal = (float)tmp_cal;
+							SysData.FaultVolts.Y1_lowCalibrVal = float_cal;
 							break;
 						case ADC_MINUS_GND_VOLTS:
-							SysData.MinusGndVolts.Y1_lowCalibrVal = (float)tmp_cal;
+							SysData.MinusGndVolts.Y1_lowCalibrVal = float_cal;
 							break;
 						case ADC_RIPPLE_CURRENT:
 							if (rt.ripple_calibration_phase == CalibrateSinglePhase) // 1-ph low cal
-								SysData.RippleCurr1ph.Y1_lowCalibrVal = (float)tmp_cal;
+								SysData.RippleCurr1ph.Y1_lowCalibrVal = float_cal;
 							else
-								SysData.RippleCurr3ph.Y1_lowCalibrVal = (float)tmp_cal;	// 3-ph
+								SysData.RippleCurr3ph.Y1_lowCalibrVal = float_cal;	// 3-ph
 							break;
 						case ADC_RIPPLE_VOLTAGE:
 							if (rt.ripple_calibration_phase == CalibrateSinglePhase)
-								SysData.RippleVolts1ph.Y1_lowCalibrVal = (float)tmp_cal * 0.001f;	// tmp_cal == received with DNP command mV set on terminals, example: 49 [mV], saving as Volts
+								SysData.RippleVolts1ph.Y1_lowCalibrVal = float_cal;	// tmp_cal == received with DNP command mV set on terminals, example: 49 [mV], saving as Volts
 							else
-								SysData.RippleVolts3ph.Y1_lowCalibrVal = (float)tmp_cal * 0.001f;
+								SysData.RippleVolts3ph.Y1_lowCalibrVal = float_cal;
 							break;
 						}
 						cal_status |= RECEIVED_EXT_LO_VALUE;						// Low point value calibration RECEIVED, = setBit(cal_status, Bit_0);
@@ -1941,16 +1944,16 @@ uint8 WaitForMsgArrival(uint8 msg_length)
 {
 	while ((num_of_inbytes <= msg_length) 		// wait till rest of msg is available
 			&& (timer.Generic != 0))			// or it times out
-    {
-        if (OCR2A != TIMING_INTERRUPT_SETTING)
-            timer.Generic = 0;
-        if ((TIMSK2 & 0x02) != 0x02)
-            timer.Generic = 0;
-        if ((SREG & 0x80) != TWINT)
-            timer.Generic = 0;
-    }
-    WATCHDOG_RESET();
-    return (num_of_inbytes == msg_length);
+	{
+		if (OCR2A != TIMING_INTERRUPT_SETTING)
+			timer.Generic = 0;
+		if ((TIMSK2 & 0x02) != 0x02)
+			timer.Generic = 0;
+		if ((SREG & 0x80) != TWINT)
+			timer.Generic = 0;
+	}
+	WATCHDOG_RESET();
+	return (num_of_inbytes == msg_length);
 }
 
 void Parse_DNP_Msg(void)

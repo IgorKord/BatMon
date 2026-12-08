@@ -386,12 +386,12 @@ void ProcessUPbutton() {
 
 			else if ((display_mode == CAL2_4mA) || (display_mode == CAL6_0mA))// (Display_Info.Status & DISP_STATE_LOmA_BIT)			// 4 mA setting
 			{
-				SysData.CurrentOut_I420.Y1_lowCalibrVal += 0.0001f;
+				SysData.CurrentOut_I420.Y1_lowCalibrVal += 0.1f; // delta = 0.1V
 				I420_calibr_lock = I420calibLOCKED;
 			}
 			else if ((display_mode == CAL3_20mA) || (display_mode == CAL7_1mA)) // if (Display_Info.Status & DISP_STATE_HImA_BIT)		// 20 mA setting
 			{
-				SysData.CurrentOut_I420.Y2_highCalibrVal += 0.0001f;
+				SysData.CurrentOut_I420.Y2_highCalibrVal += 0.1f; // delta = 0.1V
 				I420_calibr_lock = I420calibLOCKED;
 			}
 
@@ -606,12 +606,12 @@ void ProcessDOWNbutton() {
 
 			else if ((display_mode == CAL2_4mA) || (display_mode == CAL6_0mA))// (Display_Info.Status & DISP_STATE_LOmA_BIT)			// 4 mA setting
 			{
-				SysData.CurrentOut_I420.Y1_lowCalibrVal -= 0.0001f;
+				SysData.CurrentOut_I420.Y1_lowCalibrVal -= 0.1f; // delta = 0.1V
 				I420_calibr_lock = I420calibLOCKED;
 			}
 			else if ((display_mode == CAL3_20mA) || (display_mode == CAL7_1mA)) // if (Display_Info.Status & DISP_STATE_HImA_BIT)			// 20 mA setting
 			{
-				SysData.CurrentOut_I420.Y2_highCalibrVal -= 0.0001f;
+				SysData.CurrentOut_I420.Y2_highCalibrVal -= 0.1f; // delta = 0.1V
 				I420_calibr_lock = I420calibLOCKED;
 			}
 

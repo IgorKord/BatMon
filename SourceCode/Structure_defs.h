@@ -128,14 +128,14 @@ typedef struct 	//size of SysData should be less, than 2048 - size of EEPROM blo
 	uint8 FrontBoardBytes[16];		// 0x020  16  // future use
 
 	// Calibration floats start at 0x030
-	Calibr2points BatteryVolts;		// 0x030  16 // Y1 X1 Y2 X2 Battery Voltage calibration
-	Calibr2points FaultVolts;		// 0x040  16 // Y1 X1 Y2 X2 Fault Voltage calibration
-	Calibr2points MinusGndVolts;	// 0x050  16 // Y1 X1 Y2 X2 Minus Grnd voltage correction factor info
-	Calibr2points RippleVolts1ph;	// 0x060  16 // Y1 X1 Y2 X2 single phase ripple voltage calibration
-	Calibr2points RippleVolts3ph;	// 0x070  16 // Y1 X1 Y2 X2 three phase ripple voltage calibration
-	Calibr2points RippleCurr1ph;	// 0x080  16 // Y1 X1 Y2 X2 single phase ripple current calibration
-	Calibr2points RippleCurr3ph;	// 0x090  16 // Y1 X1 Y2 X2 three phase ripple current calibration
-	Calibr2points CurrentOut_I420;	// 0x0A0  16 // NU X1 NU X2 current loop calibration, value in PWM register to get 4 mA or 20 mA
+	Calibr2points BatteryVolts;		// 0x030  16 // Battery Voltage calibration. Normal X1=1.3376E+4;Y1=79.995; X2=2.174E+4;Y2=130.0
+	Calibr2points FaultVolts;		// 0x040  16 // Fault Voltage calibration. ??Normal X1=1.5947E+4; ??Y1=0??; X2=2.6971E+4;Y2=130.0
+	Calibr2points MinusGndVolts;	// 0x050  16 // Minus Grnd voltage correction factor info. Normal X1=1.7967E+4;Y1=79.995; X2=9.667E+3;Y2=130.0
+	Calibr2points RippleVolts1ph;	// 0x060  16 // single phase ripple voltage cal
+	Calibr2points RippleVolts3ph;	// 0x070  16 // three phase ripple voltage cal
+	Calibr2points RippleCurr1ph;	// 0x080  16 // single phase ripple current cal
+	Calibr2points RippleCurr3ph;	// 0x090  16 // three phase ripple current cal
+	Calibr2points CurrentOut_I420;	// 0x0A0  16 // current loop, value in PWM register to get 4 mA or 20 mA. Normal X1=4.0;Y1=8.66710007E-1; X2=20.0; Y2=3.33059996E-1
 	SettingsStruct   NV_UI;			// 0x0B0  64 // Non Volatile User Interface settings controlled by user
 	float Bat_Cal_Offset_Volts_f;	// 0x0F0  4 IK20251029 offset rarely changes, only by user from front panel CALibration menu.
 	//Typically, operator with sertified calibrated meter measures battery voltage and adjusts offset to match displayed voltage to his meter.
