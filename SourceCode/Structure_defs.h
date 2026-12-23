@@ -128,14 +128,14 @@ typedef struct 	//size of SysData should be less, than 2048 - size of EEPROM blo
 	uint8 FrontBoardBytes[16];		// 0x020  16  // future use
 
 	// Calibration floats start at 0x030
-	Calibr2points BatteryVolts;		// 0x030  16 // Y1 X1 Y2 X2 Battery Voltage calibration
-	Calibr2points FaultVolts;		// 0x040  16 // Y1 X1 Y2 X2 Fault Voltage calibration
-	Calibr2points MinusGndVolts;	// 0x050  16 // Y1 X1 Y2 X2 Minus Grnd voltage correction factor info
-	Calibr2points RippleVolts1ph;	// 0x060  16 // Y1 X1 Y2 X2 single phase ripple voltage calibration
-	Calibr2points RippleVolts3ph;	// 0x070  16 // Y1 X1 Y2 X2 three phase ripple voltage calibration
-	Calibr2points RippleCurr1ph;	// 0x080  16 // Y1 X1 Y2 X2 single phase ripple current calibration
-	Calibr2points RippleCurr3ph;	// 0x090  16 // Y1 X1 Y2 X2 three phase ripple current calibration
-	Calibr2points CurrentOut_I420;	// 0x0A0  16 // NU X1 NU X2 current loop calibration, value in PWM register to get 4 mA or 20 mA
+	Calibr2points BatteryVolts;		// 0x030  16 // Battery Voltage calibration. Normal X1=1.3376E+4;Y1=79.995; X2=2.174E+4;Y2=130.0
+	Calibr2points FaultVolts;		// 0x040  16 // Fault Voltage calibration. ??Normal X1=1.5947E+4; ??Y1=0??; X2=2.6971E+4;Y2=130.0
+	Calibr2points MinusGndVolts;	// 0x050  16 // Minus Grnd voltage correction factor info. Normal X1=1.7967E+4;Y1=79.995; X2=9.667E+3;Y2=130.0
+	Calibr2points RippleVolts1ph;	// 0x060  16 // single phase ripple voltage cal
+	Calibr2points RippleVolts3ph;	// 0x070  16 // three phase ripple voltage cal
+	Calibr2points RippleCurr1ph;	// 0x080  16 // single phase ripple current cal
+	Calibr2points RippleCurr3ph;	// 0x090  16 // three phase ripple current cal
+	Calibr2points CurrentOut_I420;	// 0x0A0  16 // current loop, value in PWM register to get 4 mA or 20 mA. Normal X1=4.0;Y1=8.66710007E-1; X2=20.0; Y2=3.33059996E-1
 	SettingsStruct   NV_UI;			// 0x0B0  64 // Non Volatile User Interface settings controlled by user
 	float Bat_Cal_Offset_Volts_f;	// 0x0F0  4 IK20251029 offset rarely changes, only by user from front panel CALibration menu.
 	//Typically, operator with sertified calibrated meter measures battery voltage and adjusts offset to match displayed voltage to his meter.
@@ -181,7 +181,9 @@ extern __eeprom  SYS_SPECIFIC_DATA EEPROM_SysData;// located in EEPROM @ EE_SYS_
 #define Buzzer_ON_eq1_Bit               Bit_9	// 0x0200 Bit enables / disables buzzer immediately, use bit in SysData.NV_UI.SavedStatusWord to be saved into flash.
 #define Latch_ON_eq1_Bit                Bit_10	// 0x0400 Bit enables / disables alarm latching immediately, use bit in SysData.NV_UI.SavedStatusWord to be saved into flash.
 #define SinglePhase_eq0_3ph_eq1_Bit     Bit_11	// 0x0800 Bit in SysData.NV_UI.SavedStatusWord to be saved into flash, selects 1 phase or 3-phase.
-#define CurOut_I420_eq0_I01_eq1_Bit     Bit_12	// 0x1000 Bit in SysData.NV_UI.SavedStatusWord to be saved into flash, selects current output 0...1mA when set or 4...20mA when bit is zero.
+#define CurOut_I420_eq0_I01_eq1_Bit     Bit_12	// 0x1000 Bit in SysData.NV_UI.SavedStatusWord to be saved into flash, selects current output 0...1mA when set or 4...20mA (delault) when bit is zero.
+#define DNP3_32bit_eq0_16bit_eq1_Bit    Bit_13	// 0x2000 Bit in SysData.NV_UI.SavedStatusWord to be saved into flash, selects 16-bit reporting when set or 32-bit (delault) when bit is zero.
+#define RS485_simplexEq0_duplexEq1_Bit  Bit_14	// 0x4000 Bit in SysData.NV_UI.SavedStatusWord to be saved into flash, selects 4-wire RS-485 when set or 2-wire (delault) when bit is zero.
 
 #define AlarmStatus_Instant_BITS        (Alarm_Ripple_Voltage_Bit | Alarm_Ripple_Current_Bit | Alarm_AC_Loss_Bit | Alarm_High_Impedance_Bit)
 #define AlarmStatus_ALL_BITS            (Alarm_BatVoltageHIGH_Bit | Alarm_BatVoltageLOW_Bit | Alarm_PlusGND_FAULT_Bit | Alarm_MinusGND_FAULT_Bit | AlarmStatus_Instant_BITS)
@@ -225,22 +227,24 @@ extern __eeprom  SYS_SPECIFIC_DATA EEPROM_SysData;// located in EEPROM @ EE_SYS_
 
 typedef struct          // this structure must be initialized
 {
-	float zero_f;				// ADC channel #0 is not used
-	float battery_voltage_f;	// ADC channel #1 converted to Volts, 145V saved as 145.00
-	float G_fault_voltage_f;	// ADC channel #2 converted to Volts
-	float minus_gnd_volts_f;	// ADC channel #3 converted to Volts
-	float plus_gnd_volts_f;		// ADC channel #4 is not used, +GndV is calculated
-	float ripple_mV_f;			// ADC channel #5 converted to mVolts IK20251119: 216 mV = 148 counts
-	float ripple_mA_f;			// ADC channel #5 converted to mAmpers
-	//float zero_f2;			// ADC channel #7 is not used
-	float GF_Resistance_Ohm;	// IK20261102 removed ADC channel #7, added GF resistance
-}Measurements_f;
+	float zero_f;				// [0] ADC channel #0 is not used
+	float battery_voltage_f;	// [1] ADC channel #1 converted to Volts, 145V saved as 145.00
+	float G_fault_voltage_f;	// [2] ADC channel #2 converted to Volts
+	float minus_gnd_volts_f;	// [3] ADC channel #3 converted to Volts
+	float plus_gnd_volts_f;		// [4] ADC channel #4 is not used, +GndV is calculated
+	float ripple_mA_f;			// [5] ADC channel #6 converted to mAmpers
+	float ripple_mV_f;			// [6] ADC channel #5 converted to mVolts IK20251119: 216 mV = 148 counts
+	float GF_Resistance_Ohm;	// [7] IK20261102 removed ADC channel #7, added GF resistance
+}Measurements_f; // 8 floats
+#define TOTAL_ADC_CHANNELS  8
+#define MAX_ADC_CHANNEL   (TOTAL_ADC_CHANNELS-1)
 
-typedef union          // this union is an alias of a structure, allows to acsess Calibr2points members as if they are in array of floats.
+#define GF_RESISTANCE_INDEX MAX_ADC_CHANNEL 
+typedef union          // this union is an alias of a structure, allows to access Measurements_f members as if they are in array of floats.
 {
 	float measurement_f[8];
-	Measurements_f measured;
-} MeasuredData;
+	Measurements_f measured; // 8 floats
+} MeasuredData; // 8 floats
 typedef union  {
 	uint16 AlarmTimer[NUM_ALARMS];
 	struct {
@@ -248,8 +252,8 @@ typedef union  {
 		uint16 low_bat_tmr;							// index[1] Grace period Low Battery Voltage detection counter
 		uint16 pgf_tmr;								// index[2] Grace period Positive Ground Fault detection counter
 		uint16 mgf_tmr;								// index[3] Grace period Negative Ground Fault detection counter
-		uint16 ripple_v_tmr;						// index[4] Grace period Ripple Voltage detection counter
 		uint16 ripple_i_tmr;						// index[5] Grace period Ripple Current detection counter
+		uint16 ripple_v_tmr;						// index[4] Grace period Ripple Voltage detection counter
 		uint16 ac_tmr;								// index[6] Grace period High Z (impedance) detection counter
 		uint16 hi_z_tmr;							// index[7] Grace period AC loss detection counter
 		uint16 e_bat_tmr;							// index[8] Grace period Last gasp detectioncounter
@@ -270,7 +274,8 @@ typedef struct  { // RealTimeVars
 	uint8 operating_protocol;
 
 	uint8  InfoLED_blink_eq1;					//-!- should be a bit in OperStatusWord
-	uint8  pulse;								//-!- IK20250204 SHOULD NOT BE SAVED IN FLASH! It creates pulses in battery charging line //#define Pulse_Test_eq1_Bit            Bit_0	//  =1 test in progress (inject pulses), 0=normal work
+// IK 20261124 replaced with testBit(Display_Info.Status, DISP_LED_Pulse_ON_BIT | RELAY_BRD_PulseON_BIT)
+// 	uint8  pulse;								//-!- IK20250204 SHOULD NOT BE SAVED IN FLASH! It creates pulses in battery charging line //#define Pulse_Test_eq1_Bit            Bit_0	//  =1 test in progress (inject pulses), 0=normal work
 
 	//---- Modbus Variables ----
 	uint8  registers;							// ModBus: how many bytes are coming: 4*registers

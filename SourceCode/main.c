@@ -58,7 +58,7 @@ char FW_PartNumber[] = "826-509A";	// IK20230706 must be in RAM and not the char
 char FW_PartNumber[] = "826-501A";	// IK20230706 must be in RAM and not the char* for printf
 #endif //#ifdef LAST_GASP
 
-char FW_Date[] = "05-Nov-2026";		// IK20230706 must be in RAM for printf
+char FW_Date[] = "23-Dec-2026";		// IK20230706 must be in RAM for printf
 #define FW_ver_float ((float)(FW_VERSION) + 0.01f)/10.0f
 float CommFWversion;				// to be shown as float on LED, "3.0", initialization to 'FW_ver_float' in init()
 
@@ -356,7 +356,8 @@ uint8 const UnitTypes[4] = {
 const char FL * ProtocolNames[] =
 {
 	"Setup",
-	"DNP3",
+	"DNP32",
+	"DNP16",
 	"ModBus",
 	"ASCII"
 };
@@ -514,8 +515,9 @@ void Set_USART_UBBRregister(Uint32 BaudRate) // IK20250206
 /// <param name="protocol_index"> Desired protocol (SETUP, DNP3, MODBUS, or ASCII_CMDS)</param>
 void Set_protocol_settings(uint8 protocol_index)
 {
-	// Validate protocol index is in valid range
-	if (protocol_index > ASCII_CMDS) {
+	if ((protocol_index != SETUP) && (protocol_index != DNP3) &&
+		(protocol_index != DNP3_16) && (protocol_index != MODBUS) &&
+		(protocol_index != ASCII_CMDS)) {
 		return;  // Invalid protocol, do nothing
 	}
 
@@ -526,6 +528,7 @@ void Set_protocol_settings(uint8 protocol_index)
 	switch (protocol_index)
 	{
 		case DNP3:
+		case DNP3_16:
 		case MODBUS:
 			// Restore saved user baud rate when leaving ASCII
 			Set_BaudRate(SysData.NV_UI.BRate_index);
@@ -1776,9 +1779,9 @@ void Write_LEDs_OnDisplayBoard (uint8 LED_Buzz_bits)
 	// #define DISP_LED_Pulse_ON_BIT          Bit_2	// in Display_Info.Status. Use 68 to turn on, 64 to turn all LEDs off
 	// #define DISP_Buzzer_ON_BIT             Bit_3	// in Display_Info.Status. Use 72 to turn on, 64 to turn all LEDs and Buzzer off
 	// the tx/Rx LED is controlled directly by Comm board
-	TWI_Write(DISPLAY_WRITE_ADR, TWI_SET_DISPLAY_LEDs, LED_Buzz_bits, 0);
+	TWI_Write(DISPLAY_WRITE_ADR, TWI_SET_DISPLAY_LEDs, (LED_Buzz_bits & LED_Buzz_MASK), 0);
 #ifdef PC // for simulation only
-	if (LED_Buzz_bits >= LEDsControlledByCommBrd) // if value is more than 64 - easier to test firmware setting 107 to turn all LESs on or 0 to disable overwrite
+	if (LED_Buzz_bits >= LEDsControlledByCommBrd) // if value is more than 64 - easier to test firmware setting 107 to turn all LEDs on or 0 to disable overwrite
 	{
 		if (LED_Buzz_bits & DISP_LED_Auto_ON_BIT) { // Bit_0
 			SetAutoLEDred;
@@ -2578,13 +2581,16 @@ void Parse_Setup_Msg(void)
 		case 'D':								// "WD###"	// SysData.NV_UI.StartUpProtocol
 			tmpByte = rt.HostRxBuff[5];
 			send_setup = SEND_PROTOCOL;						// send SysData.NV_UI.StartUpProtocol
-			if (rt.HostRxBuff[3] == 'W')					// is it a write?
+			if (rt.HostRxBuff[3] == 'W')					// is it a write?  Set SysData.NV_UI.StartUpProtocol
 			{
-				if ((tmpByte == '1') || (tmpByte == '2'))	// Set SysData.NV_UI.StartUpProtocol
-				{
-					SysData.NV_UI.StartUpProtocol = tmpByte - '0';	// char '1' is conveted to binary 1 which is DNP3
-					SaveToEE(SysData.NV_UI.StartUpProtocol);		// char '2' is conveted to binary 2 which is Modbus
-				}
+				// IK20261124 modified to include DNP3_16 preserving windows PC app  BatMon_Setup standard command set: WD1 - set DNP3; WD2 - set MODBUS
+				signed char prtcl = 0;
+				if (tmpByte == '1') prtcl = DNP3;			// char '1' is conveted to binary 1 which is DNP3
+				else if (tmpByte == '2') prtcl = MODBUS;	// char '2' is conveted to binary 3 which is Modbus
+				else if (tmpByte == '3') prtcl = DNP3_16;	// char '3' is conveted to binary 2 which is DNP3_16 - NEW SETUP COMMAND
+				else break; // incorrect parameter - exit
+				SysData.NV_UI.StartUpProtocol = prtcl;
+				SaveToEE(SysData.NV_UI.StartUpProtocol);
 				display_mode = SELECT_PROTOCOL;				//-!- IK20260511 this will show on display "SETUP" based on rt.operating_protocol, but should show EEPROM-saved protocol
 				// SysData.NV_UI.StartUpProtocol = SysData.NV_UI.StartUpProtocol; // IK20260205 commented out because this would kick out of setup
 			}
@@ -2961,10 +2967,10 @@ float CalculateRtoGround_Ohm(void) {
 #endif
 	// avoid division by zero here
 	if (V_GF == 0)
-		return 1.0E9f; // in Ohms
+		return R_MAX; //1.0E6f; // in Ohms
 	vgf_min = 0.5f * R_O * V_bat / (R_MAX + (0.5f * R_O));
 	if (fabsf(V_GF) < vgf_min)
-		return 1.0E9f; // in Ohms
+		return R_MAX; //1.0E6f; // in Ohms
 	else
 		R_leak = 0.5f * R_O * (V_bat - fabsf(V_GF)) / (V_GF);
 	return R_leak; // in Ohms
@@ -3006,9 +3012,9 @@ void EEPROM_SaveCal(Calibr2points* CalStructureAdr)
 /// <returns>false if calibration in process, true when calibration is finished</returns>
 uint8 PerformCalibration(Calibr2points* CalStructAdr, float RawADC_float)
 {
-	if (((cal_status & RECEIVED_EXT_LO_VALUE) != 0) && (timer.Calibration != 0)) // we have gotten extenally measured Low value already via DNP, (cal_status & 0x01) == 0x01)
+	if (((cal_status & RECEIVED_EXT_LO_VALUE) != 0) && (timer.Calibration != 0)) // we have gotten externally measured Low value already via DNP, (cal_status & 0x01) == 0x01)
 	{
-		CalStructAdr->X1_lowADCcounts = RawADC_float;			// save externally measured counts for low point
+		CalStructAdr->X1_lowADCcounts = RawADC_float;	// save externally measured counts for low point
 		clearBit(cal_status, RECEIVED_EXT_LO_VALUE);	// clear cal low measurement rcvd = cal_status &= 0xFE;
 		setBit(cal_status, SAVED_LOW_MEASUREMENT);		// set low cal measurement saved  = cal_status |= 0x04;
 		timer.Calibration = 0;
@@ -3017,7 +3023,7 @@ uint8 PerformCalibration(Calibr2points* CalStructAdr, float RawADC_float)
 	{
 		clearBit(cal_status, RECEIVED_EXT_HI_VALUE);	// clear cal high measurement rcvd = cal_status &= 0xFD;
 		setBit(cal_status, SAVED_HIGH_MEASUREMENT);		// set high cal measurement saved  = cal_status |= 0x08;
-		CalStructAdr->X2_highADCcounts = RawADC_float;			//measured counts for high point
+		CalStructAdr->X2_highADCcounts = RawADC_float;	// measured counts for high point
 		timer.Calibration = DEF_CALIBRATION_DELAY;		//-!-IK20250807 check, 15 seconds is too long? Should be enough to have 1.5 seconds
 	}
 	if ((cal_status & (SAVED_LOW_MEASUREMENT | SAVED_HIGH_MEASUREMENT)) == (SAVED_LOW_MEASUREMENT | SAVED_HIGH_MEASUREMENT))
@@ -3028,7 +3034,7 @@ uint8 PerformCalibration(Calibr2points* CalStructAdr, float RawADC_float)
 		calibr_step = CALIBRATION_DONE;
 		return TRUE;									// calibration done
 	}
-		return FALSE;									// calibration in process
+	return FALSE;										// calibration in process
 }
 
 void CalibrationSteps(uint16 RawADCcounts)
@@ -3041,7 +3047,7 @@ void CalibrationSteps(uint16 RawADCcounts)
 	if (measurement_ID == ADC_BATT_VOLTS)
 	{
 		CalStructPtr = &SysData.BatteryVolts;
-		if (calibr_step == ADC_BATT_VOLTS)	// ADC_BAT_VOLTS is in indicated by cal_status |= 0x08;        //set low cal measurement rcvd
+		if (calibr_step == ADC_BATT_VOLTS)	// ADC_BAT_VOLTS is indicated by cal_status |= 0x08;        //set low cal measurement rcvd
 		{
 			if (PerformCalibration(CalStructPtr, RawADC_f) == TRUE) {
 				SysData.Bat_Cal_Offset_Volts_f = 0;                   //calibrated so zero offset
@@ -3056,7 +3062,7 @@ void CalibrationSteps(uint16 RawADCcounts)
 		//rt.OutData.measured.battery_voltage_f = X1 + ((X2 - X1) * (inp - Y1) / (Y2 - Y1));  //128891 mV
 
 		rt.OutData.measured.battery_voltage_f = Read_TWI_ADC_and_interpolate(CalStructPtr) + SysData.Bat_Cal_Offset_Volts_f; //IK20251029 offset rarely changes, only by user from a front panel CALibration menu.
-		//Typically, operator with sertified calibrated meter measures battery voltage and adjusts offset to match displayed voltage to his meter.
+		//Typically, operator with certified calibrated meter measures battery voltage and adjusts offset to match displayed voltage to his meter.
 #ifdef UNI_BI_POLAR_INPUTS //UNIPOLAR_INPUTS were depricated on 2018-May-24
 		if (SysData.input_type[1] == UNIPOLAR)                   //if unipolar
 			rt.OutData.measured.battery_voltage_f *= 2;                 //multiply by 2
@@ -3072,7 +3078,7 @@ void CalibrationSteps(uint16 RawADCcounts)
 			b = ((1.135f * SysData.CurrentOut_I420.Y1_lowCalibrVal * (float)SysData.NV_UI.V20) -
 				(2.95f * SysData.CurrentOut_I420.Y2_highCalibrVal * (float)SysData.NV_UI.V4)) * ReciprocalDeltaV_f;
 		}
-		tmp_result = (a * (rt.OutData.measured.battery_voltage_f  * 0.001f) + b) * 65535;
+		tmp_result = (a * (rt.OutData.measured.battery_voltage_f) + b) * 65535;
 		if ((rt.i_cal_active == true) && (rt.cal_20mA_eqT_4mA_eqF == FALSE))		// calibrating 0 or 4 ma (low point)
 		{
 			tmp_result = SysData.CurrentOut_I420.Y1_lowCalibrVal * 65535;
@@ -3090,7 +3096,7 @@ void CalibrationSteps(uint16 RawADCcounts)
 		if (tmp_result < 0)
 			OCR1A = 65535;															// PWM of 1%
 		else
-			OCR1A = (uint16)tmp_result;
+			OCR1A = (uint16)tmp_result;												// PWM duty cycle scaled
 	}
 	if (measurement_ID == ADC_FAULT_VOLTS)
 	{
@@ -3133,7 +3139,9 @@ void CalibrationSteps(uint16 RawADCcounts)
 
 	if (measurement_ID == ADC_RIPPLE_CURRENT)
 	{
-		if ((Display_Info.Status & DISP_SELECTED_3PH_BIT) == 0)	// if single phase selected
+      float ripI;
+
+      if ((Display_Info.Status & DISP_SELECTED_3PH_BIT) == 0)	// if single phase selected
 			CalStructPtr = &SysData.RippleCurr1ph;						// 1-phase address
 		else //if ((display_status & DISP_SELECTED_3PH_BIT))				// if three phase selected
 			CalStructPtr = &SysData.RippleCurr3ph;						// 3-phase address
@@ -3152,17 +3160,17 @@ void CalibrationSteps(uint16 RawADCcounts)
 		// 1st order Low Pass Filtering
 		filtered_ripple_i_f = last_ripple_i_f * (1 - LPF_factor) + LPF_factor * RawADC_f;
 		last_ripple_i_f = RawADC_f;
-		debug_f1 = filtered_ripple_i_f;//-!- IK20260722 removed multiplier *0.000449f;
+		//debug_f1 = filtered_ripple_i_f;//-!- IK20260722 removed multiplier *0.000449f;
 
-		debug_f2 = LinInterpolation(debug_f1, CalStructPtr);
+		 ripI = LinInterpolation(filtered_ripple_i_f, CalStructPtr);
 
 		// Test for -Infinity, +Infinity and Not a Number.
-		if (isnan(debug_f2))
+		if (isnan(ripI))
 			rt.OutData.measured.ripple_mA_f = 0;
-		else if ((debug_f2 > 9999) || (debug_f2 < 0))
+		else if ((ripI > 9999) || (ripI < 0))
 			rt.OutData.measured.ripple_mA_f = 1;
 		else
-			rt.OutData.measured.ripple_mA_f = debug_f2;
+			rt.OutData.measured.ripple_mA_f = ripI;
 	}
 
 	if (measurement_ID == ADC_RIPPLE_VOLTAGE)  // ADC_counts: RipV measured with MM = 484 mV @120Hz,
@@ -3194,10 +3202,10 @@ void CalibrationSteps(uint16 RawADCcounts)
 			CalStructPtr = &SysData.RippleVolts3ph;
 
 		if (calibr_step == ADC_RIPPLE_VOLTAGE)							// in calibrating mode
-		{ /*
+		{
 			if (((cal_status & RECEIVED_EXT_LO_VALUE) != 0) && (timer.Calibration != 0)) //Got Low value
 			{
-				CalStructPtr->X1_lowADCcounts = RawADC_f * 0.000112f;	// write externally measured counts for low point result by pointer
+				CalStructPtr->X1_lowADCcounts = RawADC_f; // * 0.00112f;	// write externally measured counts for low point result by pointer
 				clearBit(cal_status, RECEIVED_EXT_LO_VALUE);	// clear cal low measurement rcvd = cal_status &= 0xFE;
 				setBit(cal_status, SAVED_LOW_MEASUREMENT);		// set low cal measurement saved  = cal_status |= 0x04;
 				timer.Calibration = 0;
@@ -3206,7 +3214,7 @@ void CalibrationSteps(uint16 RawADCcounts)
 			{
 				clearBit(cal_status, RECEIVED_EXT_HI_VALUE);	// clear cal high measurement rcvd = cal_status &= 0xFD;
 				setBit(cal_status, SAVED_HIGH_MEASUREMENT);		// set high cal measurement saved  = cal_status |= 0x08;
-				CalStructPtr->X2_highADCcounts = RawADC_f * 0.000112f;	// measured counts for high point
+				CalStructPtr->X2_highADCcounts = RawADC_f; // * 0.00112f;	// measured counts for high point
 				timer.Calibration = 15000;  // 15 seconds
 			}
 			if ((cal_status & (SAVED_LOW_MEASUREMENT | SAVED_HIGH_MEASUREMENT)) == (SAVED_LOW_MEASUREMENT | SAVED_HIGH_MEASUREMENT))
@@ -3216,7 +3224,7 @@ void CalibrationSteps(uint16 RawADCcounts)
 				EEPROM_SaveCal(CalStructPtr); // save to EEPROM
 
 				calibr_step = CALIBRATION_DONE;
-			}*/
+			}
 			//if (PerformCalibration(CalStructPtr, RawADC_f) == TRUE)
 			//{
 			//	//-!- IK20250807 i think multiplication is not needed, test it
@@ -3642,6 +3650,11 @@ void EEPROM_Write_byte(uint16 EEaddress, uint8 value) // IK20231214
 #ifdef EEsimulator
 	EEPROM[EEaddress] = value;
 #else
+	// IK20261124 added check if byte we want to write is the same - do not wear EEPROM with unnecessary write
+	uint8 eByte = EEPROM_Read_byte(EEaddress);		// read byte from EEPROM to compare
+	if (value == eByte)								// if the bytes are NOT the same, write
+		return;
+
 #endif
 	WATCHDOG_RESET();
 	//store into EE address a byte
@@ -3727,7 +3740,7 @@ void SetSysDataDefaultsInRAM(void)
 	Sp->inter_char_gap = DEF_INTER_CHAR;								// inter-char gap, default = 1041
 	Sp->xmt_delay = DEF_XMT_DELAY;										// xmt delay
 																		// whether or not latch on some event or when condition clears, restore normal operation
-	rt.pulse = OFF;
+	clearBit(Display_Info.Status, RELAY_BRD_PulseON_BIT);
 
 	Sp->NV_UI.StartUpProtocol = DNP3;									// SysData.NV_UI.StartUpProtocol byte, enum DNP or MODBUS
 	rt.protocol_parity = NONE;											// 0 == NONE; 1 == rt.UART_parity EVEN; 2 == rt.UART_parity ODD
@@ -4425,7 +4438,7 @@ void main(void)
 				rt.operating_protocol = SysData.NV_UI.StartUpProtocol; // this also means the code setting BR below runs only once
 
 				// Set appropriate baud rate for the protocol
-				if (rt.operating_protocol == DNP3 || rt.operating_protocol == MODBUS)
+				if (rt.operating_protocol == DNP3 || rt.operating_protocol == DNP3_16 || rt.operating_protocol == MODBUS)
 				{
 					Existing.BRate_index = SysData.NV_UI.BRate_index;
 					Existing.baud_rate = SysData.NV_UI.baud_rate;
@@ -4448,7 +4461,7 @@ void main(void)
 						UCSR0C = 0x36;									// make it odd
 					rt.first_register = SysData.NV_UI.modbus_first_reg;	// IK20260501 separate location
 				}
-				else if (rt.operating_protocol == DNP3) 					// init incoming buffer
+				else if ((rt.operating_protocol == DNP3) || (rt.operating_protocol == DNP3_16)) 					// init incoming buffer
 				{
 					UCSR0C = 0x06;										// no UART_parity, async, 1 stop
 					rt.host_address = SysData.NV_UI.host_address;		// DNP3 uses host address
@@ -4541,7 +4554,7 @@ void main(void)
 			if (measurement_ID == DISPLAY_DATA) // if == 20 0x14 time to send & rcv display data to/from Display board
 			{
 			// since display menu code incorporated into Comm board code, no need to send messages to Display board
-				if ((((tmp_display_status ^ Display_Info.Status) & DISP_STATE_PulseON_BIT) == 0) ||		//  CHECK Bitwise exclusive OR
+				if ((((tmp_display_status ^ Display_Info.Status) & RELAY_BRD_PulseON_BIT) == 0) ||		//  CHECK Bitwise exclusive OR
 					((tmp_display_status ^ Display_Info.Status) & DISP_SELECTED_3PH_BIT) == 0)
 				{												// Phase or bbpulse selection changed
 					io_update = true;
@@ -4556,7 +4569,7 @@ void main(void)
 			{
 				Create_Relay_Board_setting();
 				if (cal_status != CALIBRATION_DONE)									// if calibrating shut off pulse
-					clearBit(Display_Info.Status, DISP_STATE_PulseON_BIT);
+					clearBit(Display_Info.Status, RELAY_BRD_PulseON_BIT);
 				Communicate_w_Relay_board();
 				measurement_ID = IO_DATA;
 			}//end RELAY_DATA
@@ -4785,7 +4798,7 @@ void Create_Relay_Board_setting(void) {
 			if (Relay_invert)
 				Relay_byte ^= (1 << out_index);
 		}
-		if (Display_Info.Status & DISP_STATE_PulseON_BIT) // if Bit_14 is set
+		if (Display_Info.Status & RELAY_BRD_PulseON_BIT) // if Bit_14 is set
 			setBit(Relay_byte, RELAY_BRD_EXCIT_PULSE_BIT); // set Bit_4 in Relay_byte; it will turn on excitation on relay board
 		else
 			clearBit(Relay_byte, RELAY_BRD_EXCIT_PULSE_BIT); // clear Bit_4 in Relay_byte; it will turn off excitation

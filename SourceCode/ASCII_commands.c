@@ -69,7 +69,7 @@ void Print_FW_Version(void)
 {
 	Uint32 param = Convert_4_ASCII_to_Uint32(&CommStr[CMD_LEN]); // 'version', 'vers all'; CommStr is pointer to &RxBuff[0]
 	if (param == ((' ' + 256 * 'a') + ('l' + 256 * 'l') * 65536))
-	{ 
+	{
 		float DispFWver = (float)Display_Info.DisplayFWversion * 0.1f;
 		printf("BatMonFW Com %s v%3.1f@%s;", FW_PartNumber, CommFWversion, FW_Date);
 		printf(" Disp 826-501B v%3.1f;", DispFWver);
@@ -425,7 +425,7 @@ void Print_System_Info(Schar PrintType)
 		//	SysData.NV_UI.V4,
 		//	(SysData.NV_UI.SavedStatusWord & CurOut_I420_eq0_I01_eq1_Bit) ? "20" : " 1",
 		//	SysData.NV_UI.V20,
-		//	TEXT_YESNO[rt.pulse!=0]
+		//	TEXT_YESNO[testBit(Display_Info.Status, RELAY_BRD_PulseON_BIT)!=0)]
 		//);
 		print_line_80chars(); // puts("-------------------------------------------------------------------------------");
 		cputs("Curr Loop Output|");
@@ -435,7 +435,7 @@ void Print_System_Info(Schar PrintType)
 		printf(" mA => %4uV | ", SysData.NV_UI.V4);
 		cputs((SysData.NV_UI.SavedStatusWord & CurOut_I420_eq0_I01_eq1_Bit) ? "1" : "20");
 		printf(" mA => %3uV | PulseTest: ", SysData.NV_UI.V20);
-		cputs(TEXT_YESNO[rt.pulse == 0]);
+		cputs(TEXT_YESNO[testBit(Display_Info.Status, RELAY_BRD_PulseON_BIT) == 0]);
 
 		// IK20250825 IAR printf could not pring %s because it expects pointers to DATA space
 		// Have to use cputs()
@@ -1060,18 +1060,37 @@ void Echo_Enab_Disab(void)
 void Show_ADCcounts_and_Volts(void)
 {
 	uint8 ch;
+	// ADC_buff[0] not connected, 
+	// ADC_buff[1] Battery, 
+	// ADC_buff[2] Fault, 
+	// ADC_buff[3] -GndBus, 
+	// ADC_buff[4] not connected, 
+	// ADC_buff[5] RipCurr, 
+	// ADC_buff[6] RipVolt, 
+	// ADC_buff[7] not connected
 	//	cputs(" Channel  |NotConn|Battery| Fault | -GND  |NotConn|RipCurr|RipVolt|NotConn\r\nADC counts");
-	cputs(" Channel  |NotConn|Battery| Fault |-GndBus|NC/+Bus|RipCurr|RipVolt|GFR_Ohm");
+	//ADC_buff[index] ADC[1]  ADC[2]  ADC[3] ADC[4]nc  ADC[5]  ADC[6]  ADC[7]nc
+	cputs(" Channel  |Battery| Fault |-GndBus|NC/+Bus|RipCurr|RipVolt|GFR_Ohm"); //IK20261208 removed channel 0 from output, added GFR_Ohm
 	cputs("\r\nADC counts");
-	for (ch = 0; ch < 7; ch++) {
+	for (ch = 1; ch <= MAX_ADC_CHANNEL-1; ch++)  //IK20261208 started from channel 1
+	{
 		printf("| %5d ", rt.ADC_buff[ch]);
 	}
 
+	//float zero_f;				// [0] ADC channel #0 is not used
+	//float battery_voltage_f;	// [1] ADC channel #1 converted to Volts, 145V saved as 145.00
+	//float G_fault_voltage_f;	// [2] ADC channel #2 converted to Volts
+	//float minus_gnd_volts_f;	// [3] ADC channel #3 converted to Volts
+	//float plus_gnd_volts_f;	// [4] ADC channel #4 is not used, +GndV is calculated
+	//float ripple_mA_f;		// [6] ADC channel #6 converted to mAmpers
+	//float ripple_mV_f;		// [5] ADC channel #5 converted to mVolts IK20251119: 216 mV = 148 counts
+	//float GF_Resistance_Ohm;	// [7] IK20261102 removed ADC channel #7, added GF resistance
 	cputs("\n\r Value    ");
-	for (ch = 0; ch < 7; ch++) {
+	for (ch = 1; ch <= MAX_ADC_CHANNEL-1; ch++) //IK20261208 started from channel 1
+	{
 		printf("| %5.1f ", rt.OutData.measurement_f[ch]);
 	}
-	printf("| %1.3e", rt.OutData.measurement_f[7]); // print GF resistance in scientific notation
+	printf("| %1.2E", rt.OutData.measurement_f[GF_RESISTANCE_INDEX]); // print GF resistance in scientific notation
 }
 
 /*************************************************************/
@@ -1079,26 +1098,26 @@ void Show_ADCcounts_and_Volts(void)
 void Excitation_Pulse(void)
 {
 	//if (SetGetStatus() != CALIBRATION_DONE)  //if calibrating shut off pulse
-		//clearBit(display_status, DISP_STATE_PulseON_BIT); // &= 0xBF;
+		//clearBit(display_status, RELAY_BRD_PulseON_BIT); // &= 0xBF;
 	char* temp_Inp_str = CommStr; // pointer to RxBuff[0]
 	Uint32 param = Convert_4_ASCII_to_Uint32(&temp_Inp_str[CMD_LEN + 2]); //"024v" or "048v" or "125v" or "250v" starting 1 bytes after command
 	if (temp_Inp_str[CMD_LEN + 1] == '>')
 	{
 		if (param == (('e' + 256 * 'n') + ('a' + 256 * 'b') * 65536))
-			setBit(Display_Info.Status, DISP_STATE_PulseON_BIT);
+			setBit(Display_Info.Status, RELAY_BRD_PulseON_BIT);
 		else if (param == (('d' + 256 * 'i') + ('s' + 256 * 'a') * 65536))
-			clearBit(Display_Info.Status, DISP_STATE_PulseON_BIT);
+			clearBit(Display_Info.Status, RELAY_BRD_PulseON_BIT);
 		else if (param == (('o' + 256 * 'n') + ('\0' + 256 * '\0') * 65536))
-			setBit(Display_Info.Status, DISP_STATE_PulseON_BIT);
+			setBit(Display_Info.Status, RELAY_BRD_PulseON_BIT);
 		else if (param == (('o' + 256 * 'f') + ('f' + 256 * '\0') * 65536))
-			clearBit(Display_Info.Status, DISP_STATE_PulseON_BIT);
+			clearBit(Display_Info.Status, RELAY_BRD_PulseON_BIT);
 		else Send_RCI_Param_Error_as_FlashConst("on off enab disa");
 	}
 	else
 	{
 		Put_CMD_as_chars();
 		PutTwoChars(256 * 'e' + '>');// 256 * '\r' + '\n'
-		if (Display_Info.Status & DISP_STATE_PulseON_BIT)
+		if (Display_Info.Status & RELAY_BRD_PulseON_BIT)
 			cputs("enabled");
 		else cputs("disabled");
 		Send_verbose_comment_as_FlashConst("Current status not EEPROM-saved");
@@ -1663,9 +1682,26 @@ void SetGetRipCURRthreshold(void)
 // exit ASCII RCI Protocol and swith to DNP immediately
 void SwitchToDNP(void)
 {
-	cputs("Switching to DNP3\r\n>~OK\r\n");
-	Delay_ms(100);
-	Set_protocol_settings(DNP3); // Set protocol, baud rate, and show on display
+	char* temp_Inp_str = CommStr; // pointer to rt.RxBuff[0]
+	Uint32 param = Convert_4_ASCII_to_Uint32(&temp_Inp_str[CMD_LEN + 1]); //IK20260224 "now>" or "DNP3" or "SETUP"  or "ModBus" starting 1 bytes after command
+	if (temp_Inp_str[CMD_LEN] == '>')
+	{
+		// DNP3 32 bit or DNP3 16 - normal customer protocols that persist to EEPROM
+		// When restoring from parameter file (expo), protocol change must NOT affect runtime
+		// so remaining ASCII commands can be processed. Protocol takes effect on next reboot.
+		uint8 change_now = 0;
+		if (param == (('1' + 256 * '6') + ('b' + 256 * 'i') * 65536)) // command 'dnp3>16bit'
+		{
+			cputs("Switching to DNP3 16bit\r\n>~OK\r\n");
+			Delay_ms(100);
+			Set_protocol_settings(DNP3_16); // Set protocol, baud rate, and show on display
+		}
+	}
+	else {
+		cputs("Switching to DNP3 32bit\r\n>~OK\r\n");
+		Delay_ms(100);
+		Set_protocol_settings(DNP3); // Set protocol, baud rate, and show on display
+	}
 	//SysData.NV_UI.StartUpProtocol = DNP3; // no change in EEPROM
 }
 
@@ -1685,11 +1721,13 @@ void SwitchToModBus(void)
 // Obviously, to execute this ASCII command, acting protocol rt.operating_protocol must be ASCII
 // Command 'prot? returns current protocol from SysData.NV_UI.StartUpProtocol which is copied from EEPROM at startup.
 // 'prot>modb>save' - changes SysData.NV_UI.StartUpProtocol=MODBUS and saves into EEPROM. NOTE: rt.operating_protocol is still ASCII
-// 'prot>dnp3>save' - changes SysData.NV_UI.StartUpProtocol=DNP3   and saves into EEPROM. NOTE: rt.operating_protocol is still ASCII
+// 'prot>dnp3>save' - changes SysData.NV_UI.StartUpProtocol=DNP3   (32-bit) and saves into EEPROM. NOTE: rt.operating_protocol is still ASCII
+// 'prot>dnp1>save' - changes SysData.NV_UI.StartUpProtocol=DNP3_16 (16-bit) and saves into EEPROM. NOTE: rt.operating_protocol is still ASCII
 //  On next start up, the protocol will be what is saved in EEPROM.
 // To change active protocol in RAM, use 'prot>####>now' command.
 // 'prot>now>modb' sets modbus immediately. NEVER USE IN PARAMETER FILE, for testing only. rt.operating_protocol is changed to ModBus, but not saved into SysData.NV_UI.StartUpProtocol and EEPROM
-// 'prot>now>dnp3' sets DNP3   immediately, NEVER USE IN PARAMETER FILE, for testing only. rt.operating_protocol is changed to DNP3,   but not saved into SysData.NV_UI.StartUpProtocol and EEPROM
+// 'prot>now>dnp3' sets DNP3   (32-bit) immediately, NEVER USE IN PARAMETER FILE, for testing only. rt.operating_protocol is changed to DNP3,   but not saved into SysData.NV_UI.StartUpProtocol and EEPROM
+// 'prot>now>dnp1' sets DNP3_16 (16-bit) immediately, NEVER USE IN PARAMETER FILE, for testing only. rt.operating_protocol is changed to DNP3_16, but not saved into SysData.NV_UI.StartUpProtocol and EEPROM
 void SetGetProtocol(void)
 {
 	char* temp_Inp_str = CommStr; // pointer to rt.RxBuff[0]
@@ -1708,9 +1746,10 @@ void SetGetProtocol(void)
 			param = Convert_4_ASCII_to_Uint32(&temp_Inp_str[CMD_LEN + 5]);
 		}
 		//SETUP = 0x00,
-		//DNP3 = 0x01,
-		//MODBUS = 0x02,
-		//ASCII_CMDS = 0x03,
+		//DNP3  = 0x01,
+		//DNP3_16 = 0x02,
+		//MODBUS = 0x03,
+		//ASCII_CMDS = 0x04,
 		{
 			if (param == (('d' + 256 * 'n') + ('p' + 256 * '3') * 65536))
 			{
@@ -1722,6 +1761,21 @@ void SetGetProtocol(void)
 				}
 				else
 					SwitchToDNP();      // will send ">~OK\r\n" then switch
+			}
+			else if (param == (('d' + 256 * 'n') + ('p' + 256 * '1') * 65536))
+			{
+				if (change_now == 0)	// if '>now>' not used: save to EEPROM only, do NOT change runtime
+				{
+					SysData.NV_UI.StartUpProtocol = DNP3_16;	// Update RAM copy of variable
+					SaveToEE(SysData.NV_UI.StartUpProtocol);	// Update EEPROM variable
+					// Do NOT update rt.operating_protocol - keeps ASCII active so remaining commands work
+				}
+				else
+				{
+					cputs("Switching to DNP3 16bit\r\n>~OK\r\n");
+					Delay_ms(100);
+					Set_protocol_settings(DNP3_16);
+				}
 			}
 			else if (param == (('m' + 256 * 'o') + ('d' + 256 * 'b') * 65536))
 			{
@@ -1745,7 +1799,7 @@ void SetGetProtocol(void)
 				Set_protocol_settings(SETUP); // Set protocol, baud rate, and show on display
 			}
 			else {
-				Send_RCI_Param_Error_as_FlashConst(">now >DNP3 >ModBus >Setup");
+				Send_RCI_Param_Error_as_FlashConst(">now >DNP32 >DNP16 >ModBus >Setup");
 				return;
 			}
 		}
@@ -1753,11 +1807,16 @@ void SetGetProtocol(void)
 	}
 	else // ? -- get command //-!-IK20260911 extend for now? or in EEPROM?
 	{
-		uint8 ProtocolIndex = SysData.NV_UI.StartUpProtocol; // 0->0; 0x11->1; 0x22->2, 0x33->3, 0x44->4)
+		uint8 ProtocolIndex = SysData.NV_UI.StartUpProtocol;
 		Put_CMD_as_chars();
 		PutChar('>');
-		if (ProtocolIndex < 4)
+		//if (ProtocolIndex == DNP3_16)
+		//	cputs("DNP1");
+		//else 
+		if (ProtocolIndex <= ASCII_CMDS)
 			cputs(ProtocolNames[ProtocolIndex]);
+		else
+			cputs("NotSet");
 		Send_verbose_comment_as_FlashConst("StartUp protocol");
 	}
 }
@@ -2223,7 +2282,7 @@ const t_rci_commands rci[] =
 	/*+*/	"vers" ,	(void*)&Print_FW_Version,
 	/*+*/	"hadr",		(void*)&SetGetHostAddress,		// DNP/ModBus Host Address set/get: 'hadr? returns Set command syntax 'hadr=NNNN', DNP range up to 65000, ModBus pange up to 255.  Setting in flash is updated after 'save' command.
 	/*+*/	"madr",		(void*)&SetGetMeterAddress,		// DNP/ModBus Meter Address set/get: 'madr? returns Set command syntax 'madr=NNNN', DNP range up to 65000, ModBus pange up to 255.  Setting in flash is updated after 'save' command.
-	/*+*/	"prot",		(void*)&SetGetProtocol,			// Protocol set/get: DNP or ModBus after startup 'prot>dnp3' temporary or 'prot>dnp3>save' change and save into EEPROM
+	/*+*/	"prot",		(void*)&SetGetProtocol,			// Protocol set/get: DNP or ModBus after startup 'prot>dnp3', 'prot>dnp1' temporary or 'prot>dnp3>save' change and save into EEPROM
 	/*+*/	"baud",		(void*)&SetGetBaudRate,			// Get 'baud[?]' returns Set command syntax 'baud>XXXXX'. Command accepts only std rates. Setting in flash is updated after 'save' command.
 	/*+*/	"unit",		(void*)&SetGetVoltageRange,		// Get 'unit[?]' returns Set command syntax 'unit>XXXv'. Command accepts only 24v, 48v, 125v, 250v. Setting in flash is updated after 'save' command.
 	/*+*/	"hbat",		(void*)&SetGetHighBatThreshold,	// Get 'hbat[?]' returns Set command syntax 'hbat=XXX'. Setting in flash is updated after 'save' command.
