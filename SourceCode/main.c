@@ -3202,10 +3202,10 @@ void CalibrationSteps(uint16 RawADCcounts)
 			CalStructPtr = &SysData.RippleVolts3ph;
 
 		if (calibr_step == ADC_RIPPLE_VOLTAGE)							// in calibrating mode
-		{ /*
+		{
 			if (((cal_status & RECEIVED_EXT_LO_VALUE) != 0) && (timer.Calibration != 0)) //Got Low value
 			{
-				CalStructPtr->X1_lowADCcounts = RawADC_f * 0.000112f;	// write externally measured counts for low point result by pointer
+				CalStructPtr->X1_lowADCcounts = RawADC_f; // * 0.00112f;	// write externally measured counts for low point result by pointer
 				clearBit(cal_status, RECEIVED_EXT_LO_VALUE);	// clear cal low measurement rcvd = cal_status &= 0xFE;
 				setBit(cal_status, SAVED_LOW_MEASUREMENT);		// set low cal measurement saved  = cal_status |= 0x04;
 				timer.Calibration = 0;
@@ -3214,7 +3214,7 @@ void CalibrationSteps(uint16 RawADCcounts)
 			{
 				clearBit(cal_status, RECEIVED_EXT_HI_VALUE);	// clear cal high measurement rcvd = cal_status &= 0xFD;
 				setBit(cal_status, SAVED_HIGH_MEASUREMENT);		// set high cal measurement saved  = cal_status |= 0x08;
-				CalStructPtr->X2_highADCcounts = RawADC_f * 0.000112f;	// measured counts for high point
+				CalStructPtr->X2_highADCcounts = RawADC_f; // * 0.00112f;	// measured counts for high point
 				timer.Calibration = 15000;  // 15 seconds
 			}
 			if ((cal_status & (SAVED_LOW_MEASUREMENT | SAVED_HIGH_MEASUREMENT)) == (SAVED_LOW_MEASUREMENT | SAVED_HIGH_MEASUREMENT))
@@ -3224,7 +3224,7 @@ void CalibrationSteps(uint16 RawADCcounts)
 				EEPROM_SaveCal(CalStructPtr); // save to EEPROM
 
 				calibr_step = CALIBRATION_DONE;
-			}*/
+			}
 			//if (PerformCalibration(CalStructPtr, RawADC_f) == TRUE)
 			//{
 			//	//-!- IK20250807 i think multiplication is not needed, test it
