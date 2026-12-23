@@ -807,7 +807,7 @@ enum Protocols	// IK20251230 CHANGED to regular number
 {
    SETUP = 0x00,
    DNP3 =  0x01,		// 32-bit standard protocol
-   DNP3_16 = 0x02,		// 16-bit protocol
+   DNP3_16 = 0x02,		// 16-bit protocol added IK 20261123
    MODBUS  = 0x03,		//
    ASCII_CMDS = 0x04,	//
    //IK20261123 adding DNP 16 bit
