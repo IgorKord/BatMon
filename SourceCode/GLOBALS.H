@@ -935,7 +935,8 @@ enum DNP_Replies
    ALL_DATA = 64,
    BATTERY_VOLTAGE = 128,
    TIME_DELAY_RESPONSE = 512,
-   OBJECT_1_RESPONSE = 1024
+   OBJECT_1_RESPONSE = 1024,
+   CALIBRATION_RESPONSE = 2048
 };
 
 /*--------  Modbus Function Codes --------------*/
@@ -1056,6 +1057,22 @@ enum Alarm_Event_IDs {	// in Structure_defs.h: #define NUM_ALARMS  9	// Current 
 #define CmdSetPwmControl            45  // index = 45 (send this command to start PWM calibration of current loop output)
 #define CmdSetPwmValue              46  // index = 46 (send this command to set PWM value of current loop output with param = Set_PWM_Value)
 #define CmdCalibrate1or3Phase       47  // index = 47 (send this command with param = 127 for single phase, 255 for 3 phase, 0 to stop)
+
+// DNP GET points for calibration ADC coordinates.  Point 39-47 remain write commands.
+#define CmdGetCalVrangeLow          51
+#define CmdGetCalVrangeHigh         52
+#define CmdGetCalFaultLow           53
+#define CmdGetCalFaultHigh          54
+#define CmdGetCalMinusGroundLow     55
+#define CmdGetCalMinusGroundHigh    56
+#define CmdGetCalRippleCurrent1Low  57
+#define CmdGetCalRippleCurrent1High 58
+#define CmdGetCalRippleCurrent3Low  59
+#define CmdGetCalRippleCurrent3High 60
+#define CmdGetCalRippleVoltage1Low  61
+#define CmdGetCalRippleVoltage1High 62
+#define CmdGetCalRippleVoltage3Low  63
+#define CmdGetCalRippleVoltage3High 64
 
 //IK20250205 new DNP and Modbus commands to control communication protocol
 #define ByteCmdSetAsciiProtocol     48  // Point 48 (0x30) - Exit DNP protocol, start ASCII_CMDS

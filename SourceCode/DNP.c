@@ -31,6 +31,8 @@ uint16 DNP_time_delay;						// sets to 9000, and then shows in case
 //---- DNP variables
 uint8  object_string[30];					// hold dnp object info
 uint8  obj_ptr;								// it is index of byte in the object_string[obj_ptr]
+Int32  calibration_adc_counts;				// ADC counts returned by an Object 40 GET
+Uchar  calibration_response_point;			// calibration Object 40 index returned to the master
 
 
 /********************************************************************/
@@ -590,6 +592,39 @@ void Send_DNP_Msg(uint16 type)
 		wrk_str[21 + EXTRA_DNP_BYTE] = crc & 0x00FF;					// append DLL crc low byte first
 		wrk_str[22 + EXTRA_DNP_BYTE] = crc >> 8;						// append DLL high byte of crc
 		Send_232(23 + EXTRA_DNP_BYTE);									// send it
+		break;
+	}
+	case CALIBRATION_RESPONSE:
+	{
+		Build_DNP_DLL_Header(wrk_str, 0x11, 0x44);
+		wrk_str[10] = 0xC0;
+		wrk_str[11] = 0xC0 | sequence_num;
+		if (all_stations_msg == true)
+		{
+			wrk_str[11] = 0xE0 | sequence_num;
+			pending_confirm = CONFIRM_PENDING;
+		}
+		wrk_str[12] = 0x81;
+		wrk_str[13] = iien1;
+		wrk_str[14] = iien2;
+		wrk_str[15] = 40;
+		wrk_str[16] = 1;
+		wrk_str[17] = 0x17;
+		wrk_str[18] = 1;
+		wrk_str[19] = calibration_response_point;
+		wrk_str[20] = (uint8)(calibration_adc_counts);
+		wrk_str[21] = (uint8)(calibration_adc_counts >> 8);
+		wrk_str[22] = (uint8)(calibration_adc_counts >> 16);
+		wrk_str[23] = (uint8)(calibration_adc_counts >> 24);
+
+		Calc_DNPCRC(&wrk_str[10], 14);
+		wrk_str[24] = crc & 0x00FF;
+		wrk_str[25] = crc >> 8;
+		bytes_to_send = 26;
+		Calc_DNPCRC(&wrk_str[0], 8);
+		wrk_str[8] = crc & 0x00FF;
+		wrk_str[9] = crc >> 8;
+		Send_232(bytes_to_send);
 		break;
 	}
 	case OBJECT_30_RESPONSE:
@@ -1488,6 +1523,78 @@ void DNP_App(void)
 			} // end accepted variations
 		} // end binary Group 1
 
+		/*------ Calibration ADC Read: Object 40 ----*/
+		if (object_string[obj_ptr] == 40)
+		{
+			DNPqualifier = object_string[obj_ptr + 2];
+			variation = object_string[obj_ptr + 1];
+			if ((variation == 1) && (DNPqualifier == 0x17) &&
+				(object_string[obj_ptr + 3] == 0x01))
+			{
+				calibration_response_point = DNP_point_CmdCode;
+				calibration_adc_counts = 0;
+
+				switch (DNP_point_CmdCode)
+				{
+				case CmdGetCalVrangeLow:
+					calibration_adc_counts = (Int32)(SysData.BatteryVolts.X1_lowADCcounts + 0.5f);
+					break;
+				case CmdGetCalVrangeHigh:
+					calibration_adc_counts = (Int32)(SysData.BatteryVolts.X2_highADCcounts + 0.5f);
+					break;
+				case CmdGetCalFaultLow:
+					calibration_adc_counts = (Int32)(SysData.FaultVolts.X1_lowADCcounts + 0.5f);
+					break;
+				case CmdGetCalFaultHigh:
+					calibration_adc_counts = (Int32)(SysData.FaultVolts.X2_highADCcounts + 0.5f);
+					break;
+				case CmdGetCalMinusGroundLow:
+					calibration_adc_counts = (Int32)(SysData.MinusGndVolts.X1_lowADCcounts + 0.5f);
+					break;
+				case CmdGetCalMinusGroundHigh:
+					calibration_adc_counts = (Int32)(SysData.MinusGndVolts.X2_highADCcounts + 0.5f);
+					break;
+				case CmdGetCalRippleCurrent1Low:
+					calibration_adc_counts = (Int32)(SysData.RippleCurr1ph.X1_lowADCcounts + 0.5f);
+					break;
+				case CmdGetCalRippleCurrent1High:
+					calibration_adc_counts = (Int32)(SysData.RippleCurr1ph.X2_highADCcounts + 0.5f);
+					break;
+				case CmdGetCalRippleCurrent3Low:
+					calibration_adc_counts = (Int32)(SysData.RippleCurr3ph.X1_lowADCcounts + 0.5f);
+					break;
+				case CmdGetCalRippleCurrent3High:
+					calibration_adc_counts = (Int32)(SysData.RippleCurr3ph.X2_highADCcounts + 0.5f);
+					break;
+				case CmdGetCalRippleVoltage1Low:
+					calibration_adc_counts = (Int32)(SysData.RippleVolts1ph.X1_lowADCcounts + 0.5f);
+					break;
+				case CmdGetCalRippleVoltage1High:
+					calibration_adc_counts = (Int32)(SysData.RippleVolts1ph.X2_highADCcounts + 0.5f);
+					break;
+				case CmdGetCalRippleVoltage3Low:
+					calibration_adc_counts = (Int32)(SysData.RippleVolts3ph.X1_lowADCcounts + 0.5f);
+					break;
+				case CmdGetCalRippleVoltage3High:
+					calibration_adc_counts = (Int32)(SysData.RippleVolts3ph.X2_highADCcounts + 0.5f);
+					break;
+				default:
+					iien2 = PARAMETER_ERROR;
+					break;
+				}
+
+				if (iien2 != PARAMETER_ERROR)
+				{
+					iien2 = GOOD_APDU;
+					send_dnp = CALIBRATION_RESPONSE;
+				}
+			}
+			else
+			{
+				iien2 = OBJECT_UNKNOWN;
+			}
+		}
+
 		/*------ Group 30 Read ----*/
 		if (object_string[obj_ptr] == 30)						// Group 30 Analog input
 		{
@@ -2203,7 +2310,15 @@ void Parse_DNP_Msg(void)
 									length -= 7;					// forget the DLL & Transport
 									// IK20260507 it is set in the DNP_App() send_dnp = 0;
 									DNP_App();						// go do app layer
-								}
+									if (send_dnp == CALIBRATION_RESPONSE)
+									{
+										Send_DNP_Msg(CALIBRATION_RESPONSE);
+										send_dnp = SEND_NOTHING;
+									}
+								}else{
+                                  calibration_adc_counts = received_crc; // this frame is rejected, use adc counts to catch received_crc
+                                  __no_operation();
+                                }
 							}
 						}
 					} // end FCV invalid
