@@ -1,3 +1,6 @@
+20261223
+receiving ADC counts via DNP during calibration
+
 20261208 
 IK&KM changed max GF resistance shown from 1.0E9 (TheraOhnm) to 1.0E6 (MegaOhm)
 >>> debugged 'adch' command, now it shows correct ADC channel counts and value in volts.
@@ -38,6 +41,13 @@ Primary hypothesis:
 20261124 
 >>> FIXED ST-found bug: using pulse command 'pulse>enabled' it does accept command and change bit but something else resets it somewhere
 >>> ADDED DNP3 16 bit protocol
+
+20261123 Testing FW with this version.
+FW:
+1. On calibration, battery voltage shown as 13000, not as 130.00
+2. pressing LMIT when in limit mode does not immediately switch to next limit. After a while?
+3. Low Bat annunciator is active -  because voltage calibration is off by 100x.
+4. when ASCII transmission, the Tx / Rx LED is not lighted
 
 
 20261115 IK

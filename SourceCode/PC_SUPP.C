@@ -28,6 +28,7 @@
 #include <process.h>
 #include <commctrl.h> // Needed for SetWindowSubclass
 #include <stdint.h> // for uint64_t
+#include <string.h>
 
 #include <math.h>
 
@@ -77,6 +78,245 @@ int kbhit(void);
 }
 #endif
 int FrontLED = 0;
+
+static HANDLE g_simComHandle = INVALID_HANDLE_VALUE;
+static DWORD g_simComBaud = CBR_19200;
+static int g_simComInitAttempted = 0;
+static char g_simComPortName[32] = "COM12";
+
+static int PC_UART_NormalizePortName(const char* source, char* dest, size_t destSize)
+{
+	size_t len;
+
+	if (source == NULL || dest == NULL || destSize < 2) {
+		return 0;
+	}
+
+	while (*source == ' ' || *source == '\t') {
+		source++;
+	}
+
+	len = strlen(source);
+	while (len > 0) {
+		char tail = source[len - 1];
+		if (tail == ' ' || tail == '\t' || tail == '\r' || tail == '\n') {
+			len--;
+		}
+		else {
+			break;
+		}
+	}
+
+	if (len >= 4 && source[0] == '\\' && source[1] == '\\' && source[2] == '.' && source[3] == '\\') {
+		source += 4;
+		len -= 4;
+	}
+
+	if (len == 0) {
+		dest[0] = '\0';
+		return 0;
+	}
+
+	if (len >= destSize) {
+		len = destSize - 1;
+	}
+
+	memcpy(dest, source, len);
+	dest[len] = '\0';
+	return 1;
+}
+
+static void PC_UART_UpdateStatusLabel(HWND hDlg)
+{
+	char status[64];
+	if (hDlg == NULL) {
+		return;
+	}
+	if (g_simComHandle != INVALID_HANDLE_VALUE) {
+		snprintf(status, sizeof(status), "%s OK", g_simComPortName);
+	}
+	else {
+		snprintf(status, sizeof(status), "%s OFF", g_simComPortName);
+	}
+	SetDlgItemText(hDlg, IDC_LBL_SIM_COM_STATUS, status);
+}
+
+static void PC_UART_GetConfiguredPortName(void)
+{
+	char* envPort = getenv("BATMON_SIM_COM");
+	if (envPort != NULL && envPort[0] != '\0') {
+		size_t len = strlen(envPort);
+		if (len >= sizeof(g_simComPortName)) {
+			len = sizeof(g_simComPortName) - 1;
+		}
+		memcpy(g_simComPortName, envPort, len);
+		g_simComPortName[len] = '\0';
+	}
+}
+
+static int PC_UART_Configure(HANDLE hCom, DWORD baudRate)
+{
+	DCB dcb = { 0 };
+	COMMTIMEOUTS timeouts = { 0 };
+
+	dcb.DCBlength = sizeof(DCB);
+	if (!GetCommState(hCom, &dcb)) {
+		return 0;
+	}
+
+	dcb.BaudRate = baudRate;
+	dcb.ByteSize = 8;
+	dcb.Parity = NOPARITY;
+	dcb.StopBits = ONESTOPBIT;
+	dcb.fOutxCtsFlow = FALSE;
+	dcb.fOutxDsrFlow = FALSE;
+	dcb.fDtrControl = DTR_CONTROL_DISABLE;
+	dcb.fDsrSensitivity = FALSE;
+	dcb.fTXContinueOnXoff = TRUE;
+	dcb.fOutX = FALSE;
+	dcb.fInX = FALSE;
+	dcb.fRtsControl = RTS_CONTROL_DISABLE;
+	if (!SetCommState(hCom, &dcb)) {
+		return 0;
+	}
+
+	timeouts.ReadIntervalTimeout = MAXDWORD;
+	timeouts.ReadTotalTimeoutMultiplier = 0;
+	timeouts.ReadTotalTimeoutConstant = 0;
+	timeouts.WriteTotalTimeoutMultiplier = 0;
+	timeouts.WriteTotalTimeoutConstant = 50;
+	if (!SetCommTimeouts(hCom, &timeouts)) {
+		return 0;
+	}
+
+	SetupComm(hCom, 4096, 4096);
+	PurgeComm(hCom, PURGE_RXCLEAR | PURGE_TXCLEAR);
+	return 1;
+}
+
+static int PC_UART_EnsureOpen(void)
+{
+	char normalizedPort[32];
+	char win32PortPath[64];
+
+	if (!PC_UART_NormalizePortName(g_simComPortName, normalizedPort, sizeof(normalizedPort))) {
+		return 0;
+	}
+	strncpy(g_simComPortName, normalizedPort, sizeof(g_simComPortName) - 1);
+	g_simComPortName[sizeof(g_simComPortName) - 1] = '\0';
+
+	if (g_simComHandle != INVALID_HANDLE_VALUE) {
+		return 1;
+	}
+
+	if (!g_simComInitAttempted) {
+		PC_UART_GetConfiguredPortName();
+		g_simComInitAttempted = 1;
+	}
+
+	snprintf(win32PortPath, sizeof(win32PortPath), "\\\\.\\%s", g_simComPortName);
+	g_simComHandle = CreateFileA(
+		win32PortPath,
+		GENERIC_READ | GENERIC_WRITE,
+		0,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL);
+
+	if (g_simComHandle == INVALID_HANDLE_VALUE) {
+		return 0;
+	}
+
+	if (!PC_UART_Configure(g_simComHandle, g_simComBaud)) {
+		CloseHandle(g_simComHandle);
+		g_simComHandle = INVALID_HANDLE_VALUE;
+		return 0;
+	}
+
+	printf("\n[PC SIM UART] Connected to %s at %lu baud\n", g_simComPortName, (unsigned long)g_simComBaud);
+	return 1;
+}
+
+void PC_UART_SetBaud(Uint32 baudRate)
+{
+	DWORD requestedBaud = (DWORD)baudRate;
+	if (requestedBaud == 0) {
+		return;
+	}
+	g_simComBaud = requestedBaud;
+	if (g_simComHandle != INVALID_HANDLE_VALUE) {
+		if (!PC_UART_Configure(g_simComHandle, g_simComBaud)) {
+			CloseHandle(g_simComHandle);
+			g_simComHandle = INVALID_HANDLE_VALUE;
+		}
+	}
+}
+
+int PC_UART_TryReadByte(unsigned char* outByte)
+{
+	DWORD bytesRead = 0;
+	if (outByte == NULL) {
+		return 0;
+	}
+	if (!PC_UART_EnsureOpen()) {
+		return 0;
+	}
+	if (!ReadFile(g_simComHandle, outByte, 1, &bytesRead, NULL)) {
+		CloseHandle(g_simComHandle);
+		g_simComHandle = INVALID_HANDLE_VALUE;
+		return 0;
+	}
+	return bytesRead == 1 ? 1 : 0;
+}
+
+uint16 PC_UART_WriteBytes(const unsigned char* data, uint16 len)
+{
+	DWORD bytesWritten = 0;
+	if (data == NULL || len == 0) {
+		return 0;
+	}
+	if (!PC_UART_EnsureOpen()) {
+		return 0;
+	}
+	if (!WriteFile(g_simComHandle, data, (DWORD)len, &bytesWritten, NULL)) {
+		CloseHandle(g_simComHandle);
+		g_simComHandle = INVALID_HANDLE_VALUE;
+		return 0;
+	}
+	return (uint16)bytesWritten;
+}
+
+static void PC_UART_ApplyPortFromDialog(HWND hDlg)
+{
+	char requestedPort[64];
+	char normalizedPort[32];
+
+	GetDlgItemText(hDlg, IDC_EDIT_SIM_COM, requestedPort, sizeof(requestedPort));
+	if (!PC_UART_NormalizePortName(requestedPort, normalizedPort, sizeof(normalizedPort))) {
+		MessageBox(hDlg, "Enter a valid COM port (example: COM12).", "Simulator COM port", MB_OK | MB_ICONWARNING);
+		SetDlgItemText(hDlg, IDC_EDIT_SIM_COM, g_simComPortName);
+		PC_UART_UpdateStatusLabel(hDlg);
+		return;
+	}
+
+	strncpy(g_simComPortName, normalizedPort, sizeof(g_simComPortName) - 1);
+	g_simComPortName[sizeof(g_simComPortName) - 1] = '\0';
+	g_simComInitAttempted = 1;
+	SetDlgItemText(hDlg, IDC_EDIT_SIM_COM, g_simComPortName);
+
+	if (g_simComHandle != INVALID_HANDLE_VALUE) {
+		CloseHandle(g_simComHandle);
+		g_simComHandle = INVALID_HANDLE_VALUE;
+	}
+
+	if (!PC_UART_EnsureOpen()) {
+		char msg[96];
+		snprintf(msg, sizeof(msg), "Could not open %s.", g_simComPortName);
+		MessageBox(hDlg, msg, "Simulator COM port", MB_OK | MB_ICONWARNING);
+	}
+	PC_UART_UpdateStatusLabel(hDlg);
+}
 
 // defined in "globals.h"
 //#define CaRet		0x0d
@@ -884,6 +1124,13 @@ BOOL CALLBACK ToolDlgProc(HWND hDlg, UINT Message, WPARAM wParam, LPARAM lParam)
 			OldEditProc[i] = (WNDPROC)SetWindowLongPtr(hEdit, GWLP_WNDPROC, (LONG_PTR)EditBoxProc);
 		}
 
+		if (!g_simComInitAttempted) {
+			PC_UART_GetConfiguredPortName();
+			g_simComInitAttempted = 1;
+		}
+		SetDlgItemText(hDlg, IDC_EDIT_SIM_COM, g_simComPortName);
+		PC_UART_UpdateStatusLabel(hDlg);
+
 		UserValue[Vbat] = 126.67;	// Volts
 		UserValue[Vgnd] = 62.5;		// Volts
 		UserValue[Vrip] = 222.2;	// mVolts
@@ -997,6 +1244,22 @@ BOOL CALLBACK ToolDlgProc(HWND hDlg, UINT Message, WPARAM wParam, LPARAM lParam)
 		int code = HIWORD(wParam);
 		HWND hCtrl = (HWND)lParam;
 
+		if (wmId == IDC_BUT_APPLY_SIM_COM && code == BN_CLICKED) {
+			PC_UART_ApplyPortFromDialog(hDlg);
+			break;
+		}
+		if (wmId == IDC_EDIT_SIM_COM && code == EN_KILLFOCUS) {
+			char normalizedPort[32];
+			char requestedPort[64];
+			GetDlgItemText(hDlg, IDC_EDIT_SIM_COM, requestedPort, sizeof(requestedPort));
+			if (PC_UART_NormalizePortName(requestedPort, normalizedPort, sizeof(normalizedPort))) {
+				SetDlgItemText(hDlg, IDC_EDIT_SIM_COM, normalizedPort);
+			}
+			else {
+				SetDlgItemText(hDlg, IDC_EDIT_SIM_COM, g_simComPortName);
+			}
+			break;
+		}
 		if (code == EN_CHANGE && !suppressChangeEvent) {
 			for (int i = 0; i < NUM_INPUT_FIELDS; i++) {
 				if (wmId == editControlIDs[i]) {
@@ -1332,6 +1595,10 @@ void ShutDown(void) // Shut down threads
 	CloseHandle(hScreenMutex);
 	CloseHandle(hRunMutex);
 	CloseHandle(hConsoleOut);
+	if (g_simComHandle != INVALID_HANDLE_VALUE) {
+		CloseHandle(g_simComHandle);
+		g_simComHandle = INVALID_HANDLE_VALUE;
+	}
 }
 
 
@@ -1718,12 +1985,21 @@ char check_ch(int* ptrKEY)
 {
 	// character to be returned
 	char received_char;
+	unsigned char serial_char = 0;
 
 	// NO KEYBOARD ACTIVITY: returns 0 and puts "0" in address &ptrKEY
 	// REGULAR KEY PRESSED: returns ASCII of key button pressed, and puts "0" in address &ptrKEY
 	// PUSH BUTTON SWITCH EMULATION KEY PRESSED (Home, end, PgUp, PgDwn,F12):
 	//returns 0 and puts in &ptrKEY button code, also updates Display_Info.butt_states and Display_Info.ButtonStateChanged
 	char PushButtonKey;
+
+	if (PC_UART_TryReadByte(&serial_char)) {
+		received_char = (char)serial_char;
+		UDR0 = received_char;
+		USART0_RX_interrupt();
+		*ptrKEY = NO_PRESSED_BUTTONS;
+		return received_char;
+	}
 
 	PushButtonKey = get_PC_key(&received_char);//returns pushbatton switch code, not a symbol
 	if (PushButtonKey != 0) // button pressed

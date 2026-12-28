@@ -58,7 +58,7 @@ char FW_PartNumber[] = "826-509A";	// IK20230706 must be in RAM and not the char
 char FW_PartNumber[] = "826-501A";	// IK20230706 must be in RAM and not the char* for printf
 #endif //#ifdef LAST_GASP
 
-char FW_Date[] = "08-Dec-2026";		// IK20230706 must be in RAM for printf
+char FW_Date[] = "23-Dec-2026";		// IK20230706 must be in RAM for printf
 #define FW_ver_float ((float)(FW_VERSION) + 0.01f)/10.0f
 float CommFWversion;				// to be shown as float on LED, "3.0", initialization to 'FW_ver_float' in init()
 
@@ -504,6 +504,9 @@ void Set_USART_UBBRregister(Uint32 BaudRate) // IK20250206
 	rt.UBRR0_setting = Calculate_USART_UBRRregister(BaudRate);
 //IK20260603 	if (UBRR0 != rt.UBRR0_setting) // overwrite if setting is different
 		UBRR0 = rt.UBRR0_setting;
+#ifdef PC
+	PC_UART_SetBaud(BaudRate);
+#endif
 }
 
 /// <summary>
@@ -599,7 +602,9 @@ void Send_Char(uint8 Tx_char) {
 	clearBit(XMT_ENABLE,XMT_ON);                 // WORKS xmt off     assembly CBI 0x18,4 resetting PD4 to zero
 	setBit(UCSR0B, RXEN);                        // enable RS232 RCV; assembly SBI 0x0A,4 setting UCSRB, bit 4
 #else
-	putch(Tx_char);
+	if (PC_UART_WriteBytes(&Tx_char, 1) == 0) {
+		putch(Tx_char);
+	}
 #endif
 }
 
@@ -664,10 +669,14 @@ receive mode and free the communication bus immediately after completing the tra
 	{
 		if(g_fhOutput != NULL) fprintf(g_fhOutput, "%s", Str);
 	} // set flag only for PC to write to file
-	while (*Str)
-	{
-		putch(*Str); // PUTCHAR(*p); causes double messages when expo file is created, like "e_am>Static>Static"
-		Str++;
+	if (chr_count > 0) {
+		if (PC_UART_WriteBytes((const unsigned char*)Str, chr_count) == 0) {
+			while (*Str)
+			{
+				putch(*Str); // fallback to local console if COM link is unavailable
+				Str++;
+			}
+		}
 	}
 #endif
 	Delay_ms(3); //add delay after transmitting?
@@ -2102,17 +2111,20 @@ void Send_232(uint8 chars_to_send)
 		_NOP();                                  //wait for prop delays
 	}
 #else // for PC
-	cputs("RawStr:");
-	for (wt = 0; wt < chars_to_send; wt++)
+	if (PC_UART_WriteBytes((const unsigned char*)wrk_str, chars_to_send) == 0)
 	{
-		putch(wrk_str[wt]);						// put char on console as binary; printable carectars will aper as string but DNP and ModBus would appear as garbage
+		cputs("RawStr:");
+		for (wt = 0; wt < chars_to_send; wt++)
+		{
+			putch(wrk_str[wt]);
+		}
+		cputs("\r\nHex:");
+		for (wt = 0; wt < chars_to_send; wt++)
+		{
+			printf(" %02X",wrk_str[wt]);
+		}
+		printf("\r\nSent %d bytes\r\n", chars_to_send);
 	}
-	cputs("\r\nHex:");
-	for (wt = 0; wt < chars_to_send; wt++)
-	{
-		printf(" %02X",wrk_str[wt]);			// put char on console as binary; printable carectars will aper as string but DNP and ModBus would appear as garbage
-	}
-	printf("\r\nSent %d bytes\r\n", chars_to_send);
 #endif
 } // end of Send_232()
 
