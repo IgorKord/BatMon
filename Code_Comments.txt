@@ -1,5 +1,7 @@
 20261228
-attempt to create virtual com ports in FW sim and BatMonTest failed because creation of the port needs admin priveledges
+attempt to create virtual com ports in FW sim and BatMonTest failed because creation of the port needs admin priveledges.
+
+Instead, created a TCP connection which works with BatMonTest V3.0 20261228-18:25
 
 20261223
 receiving ADC counts via DNP during calibration

@@ -1167,9 +1167,8 @@ void Create_Relay_Board_setting(void);
 
 #ifdef PC
 extern void PC_sim_slowdown(void);
-extern int PC_UART_TryReadByte(unsigned char* outByte);
-extern uint16 PC_UART_WriteBytes(const unsigned char* data, uint16 len);
-extern void PC_UART_SetBaud(Uint32 baudRate);
+extern int PC_TCP_TryReadByte(unsigned char* outByte);
+extern uint16 PC_TCP_WriteBytes(const unsigned char* data, uint16 len);
 #define NUM_INPUT_FIELDS   5 // on windows simulator form, text boxes for Vbat, vGnd, Vrip, Irip, Vac
 extern double UserValue[NUM_INPUT_FIELDS];
 enum SimInputIndex {

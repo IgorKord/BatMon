@@ -504,9 +504,6 @@ void Set_USART_UBBRregister(Uint32 BaudRate) // IK20250206
 	rt.UBRR0_setting = Calculate_USART_UBRRregister(BaudRate);
 //IK20260603 	if (UBRR0 != rt.UBRR0_setting) // overwrite if setting is different
 		UBRR0 = rt.UBRR0_setting;
-#ifdef PC
-	PC_UART_SetBaud(BaudRate);
-#endif
 }
 
 /// <summary>
@@ -602,9 +599,8 @@ void Send_Char(uint8 Tx_char) {
 	clearBit(XMT_ENABLE,XMT_ON);                 // WORKS xmt off     assembly CBI 0x18,4 resetting PD4 to zero
 	setBit(UCSR0B, RXEN);                        // enable RS232 RCV; assembly SBI 0x0A,4 setting UCSRB, bit 4
 #else
-	if (PC_UART_WriteBytes(&Tx_char, 1) == 0) {
+	if (PC_TCP_WriteBytes(&Tx_char, 1) == 0)
 		putch(Tx_char);
-	}
 #endif
 }
 
@@ -669,13 +665,11 @@ receive mode and free the communication bus immediately after completing the tra
 	{
 		if(g_fhOutput != NULL) fprintf(g_fhOutput, "%s", Str);
 	} // set flag only for PC to write to file
-	if (chr_count > 0) {
-		if (PC_UART_WriteBytes((const unsigned char*)Str, chr_count) == 0) {
-			while (*Str)
-			{
-				putch(*Str); // fallback to local console if COM link is unavailable
-				Str++;
-			}
+	if (PC_TCP_WriteBytes((const unsigned char*)Str, chr_count) == 0) {
+		while (*Str)
+		{
+			putch(*Str); // fallback to console if no TCP client is connected
+			Str++;
 		}
 	}
 #endif
@@ -1196,6 +1190,13 @@ INTERRUPT void USART0_RX_interrupt(void)
 
 	else if (rt.operating_protocol == DNP3)
 	{
+#ifdef PC
+		static unsigned char pcDnpFirstByte = 0xFF;
+		if (pcDnpFirstByte != uart_byte) {
+			pcDnpFirstByte = uart_byte;
+			printf("[DNP RX ISR] byte=0x%02X status=%u ptr=%u count=%u\r\n", (unsigned)uart_byte, (unsigned)msg_status, (unsigned)rt.HostRxBuffPtr, (unsigned)num_of_inbytes);
+		}
+#endif
 		if (msg_status == MSG_DONE)                 // msg started yet ?
 		{
 			if ((rt.HostRxBuff[0] == 0x05) && (uart_byte == 0x64)) //last byte 0x05 and this byte 0x64
@@ -2111,19 +2112,21 @@ void Send_232(uint8 chars_to_send)
 		_NOP();                                  //wait for prop delays
 	}
 #else // for PC
-	if (PC_UART_WriteBytes((const unsigned char*)wrk_str, chars_to_send) == 0)
+	uint16 sent_count = PC_TCP_WriteBytes((const unsigned char*)wrk_str, chars_to_send);
+	printf("[DNP TX] req=%u sent=%u\r\nHex:", (unsigned)chars_to_send, (unsigned)sent_count);
+	for (wt = 0; wt < chars_to_send; wt++)
+	{
+		printf(" %02X", wrk_str[wt]);
+	}
+	printf("\r\n");
+	if (sent_count == 0)
 	{
 		cputs("RawStr:");
 		for (wt = 0; wt < chars_to_send; wt++)
 		{
-			putch(wrk_str[wt]);
+			putch(wrk_str[wt]);						// put char on console as binary; printable carectars will aper as string but DNP and ModBus would appear as garbage
 		}
-		cputs("\r\nHex:");
-		for (wt = 0; wt < chars_to_send; wt++)
-		{
-			printf(" %02X",wrk_str[wt]);
-		}
-		printf("\r\nSent %d bytes\r\n", chars_to_send);
+		printf("\r\n");
 	}
 #endif
 } // end of Send_232()
@@ -4399,9 +4402,29 @@ void main(void)
 		{
 			if (rt.operating_protocol == DNP3)					// if in DNP
 			{
+#ifdef PC
+				uint8 pcDnpLength = rt.HostRxBuff[2];
+				uint8 pcDnpExpected = (pcDnpLength <= 50) ? (uint8)(pcDnpLength + 7) : 0;
+				printf("[DNP PARSE CHECK] status=%u count=%u ptr=%u len_field=%u expected=%u b0=0x%02X b1=0x%02X b2=0x%02X\r\n",
+					(unsigned)msg_status, (unsigned)num_of_inbytes, (unsigned)rt.HostRxBuffPtr,
+					(unsigned)pcDnpLength, (unsigned)pcDnpExpected,
+					(unsigned)(uint8)rt.HostRxBuff[0], (unsigned)(uint8)rt.HostRxBuff[1], (unsigned)(uint8)rt.HostRxBuff[2]);
+				if (pcDnpExpected == 0 || num_of_inbytes < pcDnpExpected)
+					pcDnpExpected = 0;
+				else
+					pcDnpExpected = 1;
+				if (pcDnpExpected == 1)
+				{
+					printf("[DNP PARSE] complete frame count=%u len_field=%u\r\n", (unsigned)num_of_inbytes, (unsigned)pcDnpLength);
+					Parse_DNP_Msg();
+					msg_status = MSG_DONE;
+					num_of_inbytes = 0;
+				}
+#else
 				Parse_DNP_Msg();								// parse it as such
 				msg_status = MSG_DONE;							// tell all that its done
 				num_of_inbytes = 0;								// reset number of incoming bytes
+#endif
 			}
 
 			else if (rt.operating_protocol == MODBUS)			// if in Modbus

@@ -2049,6 +2049,11 @@ extern long SREG;
 /// <returns>Non-zero if the expected number of bytes arrived; zero if timeout occurred.</returns>
 uint8 WaitForMsgArrival(uint8 msg_length)
 {
+#ifdef PC
+	// PC simulation receives UART bytes via main loop polling (check_ch), not real ISR preemption.
+	// Never block here, otherwise new TCP bytes cannot be ingested while waiting.
+	return (num_of_inbytes >= msg_length);
+#else
 	while ((num_of_inbytes <= msg_length) 		// wait till rest of msg is available
 			&& (timer.Generic != 0))			// or it times out
 	{
@@ -2061,6 +2066,7 @@ uint8 WaitForMsgArrival(uint8 msg_length)
 	}
 	WATCHDOG_RESET();
 	return (num_of_inbytes == msg_length);
+#endif
 }
 
 void Parse_DNP_Msg(void)
@@ -2074,19 +2080,34 @@ void Parse_DNP_Msg(void)
 	WATCHDOG_RESET();
 	if (Existing.baud_rate <= (enum Baud_Rate_Setting)Baud_600)	// IK20250206 redefined enum - now it is the real BR, not the UBRR setting; this reverses < > logic.BR is BELOW 600. default Baud Rate is 19200
 		timer.Generic = 700;
-	WaitForMsgArrival(10);											// get the header
+	if (!WaitForMsgArrival(10))											// get the header
+	{
+#ifdef PC
+		// In PC mode continue accumulating bytes across loop iterations.
+		// Do not clear the receive buffer here.
+#endif
+		return;
+	}
 
 	// --------- Get Length ------------------
 	length = rt.HostRxBuff[2];
 	dnp_length = length;
 	if (length <= 50) // IK20250812 expected incoming transmission is not longer than 50 bytes
 	{
-		WaitForMsgArrival(dnp_length);
+		if (!WaitForMsgArrival(dnp_length)) {
+#ifdef PC
+			// In PC mode continue accumulating bytes across loop iterations.
+#endif
+			return;
+		}
 		  //--------- Get Control Byte ------------
 		control = rt.HostRxBuff[3];
 		// --------- Get Destination Address -----
 		destination = rt.HostRxBuff[5] << 8;
 		destination = rt.HostRxBuff[4] | destination;
+#ifdef PC
+		printf("[DNP] len=%u ctrl=0x%02X dst=%u bytes=%u\r\n", (unsigned)length, (unsigned)control, (unsigned)destination, (unsigned)num_of_inbytes);
+#endif
 		// --------- Check address first ---------
 		if (((destination <= 65519) && (destination == SysData.NV_UI.meter_address)) ||
 			(destination == 0xFFFF) || (destination == 0xFFFE) ||
@@ -2109,12 +2130,15 @@ void Parse_DNP_Msg(void)
 			SysData.NV_UI.host_address = rt.HostRxBuff[7] << 8;
 			SysData.NV_UI.host_address = rt.HostRxBuff[6] | SysData.NV_UI.host_address;
 			// ----- Check Header CRC ------------
-			received_crc = rt.HostRxBuff[9] << 8;
-			received_crc = received_crc | rt.HostRxBuff[8];
+			received_crc = ((uint16)(uint8)rt.HostRxBuff[9]) << 8;
+			received_crc = received_crc | (uint8)rt.HostRxBuff[8];
 			Calc_DNPCRC((uint8*)&rt.HostRxBuff[0], 8);
 
 			if (received_crc == crc)
 			{
+#ifdef PC
+				printf("[DNP] header CRC ok: 0x%04X\r\n", (unsigned)crc);
+#endif
 				switch (control & 0x0F)									// get DLL function
 				{
 				case RESET_REMOTE_LINK:									// RESET REMOTE LINK
@@ -2164,15 +2188,15 @@ void Parse_DNP_Msg(void)
 						{
 							if (length >= 21)
 							{
-								received_crc = rt.HostRxBuff[27] << 8;
-								received_crc = received_crc | rt.HostRxBuff[26];
+								received_crc = ((uint16)(uint8)rt.HostRxBuff[27]) << 8;
+								received_crc = received_crc | (uint8)rt.HostRxBuff[26];
 								Calc_DNPCRC((uint8*)&rt.HostRxBuff[10], 16);
 								if (received_crc == crc)
 								{
 									if (length > 21)
 									{
-										received_crc = rt.HostRxBuff[length + 8] << 8;
-										received_crc |= rt.HostRxBuff[length + 7];
+										received_crc = ((uint16)(uint8)rt.HostRxBuff[length + 8]) << 8;
+										received_crc |= (uint8)rt.HostRxBuff[length + 7];
 										Calc_DNPCRC((uint8*)&rt.HostRxBuff[28], length - 21);
 										if (received_crc == crc)
 										{
@@ -2223,8 +2247,8 @@ void Parse_DNP_Msg(void)
 							} // end length 21 or greater
 							else // msg length between 6 and 20 bytes
 							{
-								received_crc = rt.HostRxBuff[length + 6] << 8;
-								received_crc |= rt.HostRxBuff[length + 5];
+								received_crc = ((uint16)(uint8)rt.HostRxBuff[length + 6]) << 8;
+								received_crc |= (uint8)rt.HostRxBuff[length + 5];
 								Calc_DNPCRC((uint8*)&rt.HostRxBuff[10], length - 5);
 								if (received_crc == crc)
 								{
@@ -2270,15 +2294,15 @@ void Parse_DNP_Msg(void)
 						{
 							if (length >= 21)
 							{
-								received_crc = rt.HostRxBuff[27] << 8;
-								received_crc = received_crc | rt.HostRxBuff[26];
+								received_crc = ((uint16)(uint8)rt.HostRxBuff[27]) << 8;
+								received_crc = received_crc | (uint8)rt.HostRxBuff[26];
 								Calc_DNPCRC((uint8*)&rt.HostRxBuff[10], 16);
 								if (received_crc == crc)
 								{
 									if (length > 21)
 									{
-										received_crc = rt.HostRxBuff[length + 8] << 8;
-										received_crc |= rt.HostRxBuff[length + 7];
+										received_crc = ((uint16)(uint8)rt.HostRxBuff[length + 8]) << 8;
+										received_crc |= (uint8)rt.HostRxBuff[length + 7];
 										Calc_DNPCRC((uint8*)&rt.HostRxBuff[28], length - 21);
 										if (received_crc == crc)
 										{
@@ -2299,8 +2323,8 @@ void Parse_DNP_Msg(void)
 							} // end greater than or equal to 21
 							else
 							{
-								received_crc = rt.HostRxBuff[length + 6] << 8;
-								received_crc |= rt.HostRxBuff[length + 5];
+								received_crc = ((uint16)(uint8)rt.HostRxBuff[length + 6]) << 8;
+								received_crc |= (uint8)rt.HostRxBuff[length + 5];
 								Calc_DNPCRC((uint8*)&rt.HostRxBuff[10], length - 5);
 
 								if (received_crc == crc)
@@ -2316,9 +2340,12 @@ void Parse_DNP_Msg(void)
 										send_dnp = SEND_NOTHING;
 									}
 								}else{
-                                  calibration_adc_counts = received_crc; // this frame is rejected, use adc counts to catch received_crc
-                                  __no_operation();
-                                }
+#ifdef PC
+									printf("[DNP] payload CRC mismatch rx=0x%04X calc=0x%04X len=%u\r\n", (unsigned)received_crc, (unsigned)crc, (unsigned)length);
+#endif
+								  calibration_adc_counts = received_crc; // this frame is rejected, use adc counts to catch received_crc
+								  __no_operation();
+								}
 							}
 						}
 					} // end FCV invalid
@@ -2333,8 +2360,23 @@ void Parse_DNP_Msg(void)
 					break;
 				} // END SWITCH STATEMENT
 			} // END CRC GOOD
+#ifdef PC
+			else {
+				printf("[DNP] header CRC mismatch rx=0x%04X calc=0x%04X\r\n", (unsigned)received_crc, (unsigned)crc);
+			}
+#endif
 		} // END ADDRESS MATCH
+#ifdef PC
+		else {
+			printf("[DNP] destination mismatch dst=%u meter=%.0f\r\n", (unsigned)destination, SysData.NV_UI.meter_address);
+		}
+#endif
 	} // END LENGTH CHECK
+#ifdef PC
+	else {
+		printf("[DNP] frame length too large: %u\r\n", (unsigned)length);
+	}
+#endif
 	// ---------- End of command checks -------
 	rt.HostRxBuffPtr = 0;											// init rt.HostRxBuffPtr
 	if (DNPbroadcast == true)										// if sent as Broadcast
