@@ -1,3 +1,6 @@
+20261228
+attempt to create virtual com ports in FW sim and BatMonTest failed because creation of the port needs admin priveledges
+
 20261223
 receiving ADC counts via DNP during calibration
 
