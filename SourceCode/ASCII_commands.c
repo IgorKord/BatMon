@@ -31,7 +31,10 @@ typedef int                 BOOL;
 #define cputs    CPUTS
 //Int16 CPUTS(const char* p);
 #define CPUTS PutStr
-#endif
+// Route firmware printf through TCP-aware wrapper for PC simulation
+#undef printf
+#define printf PC_Printf
+#endif // PC
 
 
 uint8 line_cntr;					// used in export command to count parameter lines

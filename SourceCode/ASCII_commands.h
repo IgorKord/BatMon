@@ -50,6 +50,10 @@ extern void AutoScanRefreshRate(void);		// delay for auto-scan button
 #ifndef UCSR0C // = 0x06;                              //no UART_parity, async, 1 stop,
 extern long UCSR0C;
 #endif
+#ifdef __cplusplus
+extern "C"
+#endif
+extern int PC_Printf(const char* fmt, ...);
 #endif // PC
 
 #endif // _ASCII_COMMANDS

@@ -133,7 +133,6 @@ char CompileTime[] = __TIME__;
   long Sim_counter; // free-running increment counter for simulation and GUI update
   BOOL IsFileOutput = false;
   extern int new_thread();
-
   #define EEsimulator
   extern void D_PutChar(unsigned char c);
   extern void  D_CleanLCD_line(int line); // line is only 1 or 2
@@ -142,6 +141,12 @@ char CompileTime[] = __TIME__;
 #include "GLOBALS.H"
 #include "Hardware.h"
 #include "ASCII_commands.h"
+
+#ifdef PC
+// Route firmware printf through TCP-aware wrapper for PC simulation (after all includes)
+#undef printf
+#define printf PC_Printf
+#endif
 
 struct twi_variables twi_send;
 
@@ -599,8 +604,10 @@ void Send_Char(uint8 Tx_char) {
 	clearBit(XMT_ENABLE,XMT_ON);                 // WORKS xmt off     assembly CBI 0x18,4 resetting PD4 to zero
 	setBit(UCSR0B, RXEN);                        // enable RS232 RCV; assembly SBI 0x0A,4 setting UCSRB, bit 4
 #else
-	if (PC_TCP_WriteBytes(&Tx_char, 1) == 0)
-		putch(Tx_char);
+	if (PC_TCP_WriteBytes(&Tx_char, 1) == 0) {
+		printf("%c", (char)Tx_char);
+		fflush(stdout);
+	}
 #endif
 }
 
@@ -666,11 +673,8 @@ receive mode and free the communication bus immediately after completing the tra
 		if(g_fhOutput != NULL) fprintf(g_fhOutput, "%s", Str);
 	} // set flag only for PC to write to file
 	if (PC_TCP_WriteBytes((const unsigned char*)Str, chr_count) == 0) {
-		while (*Str)
-		{
-			putch(*Str); // fallback to console if no TCP client is connected
-			Str++;
-		}
+		printf("%s", Str);
+		fflush(stdout);
 	}
 #endif
 	Delay_ms(3); //add delay after transmitting?

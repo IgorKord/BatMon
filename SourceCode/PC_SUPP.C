@@ -28,6 +28,7 @@
 #include <process.h>
 #include <commctrl.h> // Needed for SetWindowSubclass
 #include <stdint.h> // for uint64_t
+#include <stdarg.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -48,6 +49,9 @@ extern volatile Uchar UDR0;
 // or use #pragma
 #pragma comment(lib, "comctl32.lib")
 
+int PC_TCP_IsInputFromTcp(void);
+uint16 PC_TCP_WriteBytes(const unsigned char* data, uint16 len);
+
 int PUTCHAR(int c) //returning same char
 {
 	char out_c[2];
@@ -57,7 +61,11 @@ int PUTCHAR(int c) //returning same char
 	{
 		if (g_fhOutput != NULL) fprintf(g_fhOutput, "%s", out_c);
 	} // set flag only for PC to write to file
-	printf("%c", out_c[0]);
+	if (PC_TCP_IsInputFromTcp()) {
+		PC_TCP_WriteBytes((const unsigned char*)out_c, 1);
+	} else {
+		printf("%c", out_c[0]);
+	}
 	return c;
 }
 
@@ -85,6 +93,87 @@ static SOCKET g_tcpListener = INVALID_SOCKET;
 static SOCKET g_tcpClient = INVALID_SOCKET;
 static CRITICAL_SECTION g_tcpLock;
 static int g_tcpInitialized = 0;
+static int g_lastInputFromTcp = 0;
+
+int PC_TCP_IsInputFromTcp(void)
+{
+	return g_lastInputFromTcp;
+}
+static char g_tcpCmdEcho[256];
+static int g_tcpCmdEchoLen = 0;
+static char g_lastTcpCmd[256] = "";
+
+static void PC_TCP_MirrorIncomingByte(unsigned char byte)
+{
+	if (byte == '\r' || byte == '\n') {
+		if (g_tcpCmdEchoLen > 0) {
+			g_tcpCmdEcho[g_tcpCmdEchoLen] = 0;
+			strncpy(g_lastTcpCmd, g_tcpCmdEcho, sizeof(g_lastTcpCmd) - 1);
+			g_lastTcpCmd[sizeof(g_lastTcpCmd) - 1] = 0;
+			printf("TCP>%s\r\n", g_tcpCmdEcho);
+			fflush(stdout);
+			g_tcpCmdEchoLen = 0;
+		}
+		return;
+	}
+
+	if (byte >= 32 && byte <= 126) {
+		if (g_tcpCmdEchoLen < (int)sizeof(g_tcpCmdEcho) - 1)
+			g_tcpCmdEcho[g_tcpCmdEchoLen++] = (char)byte;
+	} else {
+		if (g_tcpCmdEchoLen > 0) {
+			g_tcpCmdEcho[g_tcpCmdEchoLen] = 0;
+			strncpy(g_lastTcpCmd, g_tcpCmdEcho, sizeof(g_lastTcpCmd) - 1);
+			g_lastTcpCmd[sizeof(g_lastTcpCmd) - 1] = 0;
+			printf("TCP>%s\r\n", g_tcpCmdEcho);
+			fflush(stdout);
+			g_tcpCmdEchoLen = 0;
+		}
+	}
+}
+
+static char g_tcpOutBuf[1024];
+static int g_tcpOutLen = 0;
+
+static void PC_TCP_MirrorOutgoing_Flush(void)
+{
+	if (g_tcpOutLen > 0) {
+		g_tcpOutBuf[g_tcpOutLen] = 0;
+		if (strcmp(g_tcpOutBuf, g_lastTcpCmd) != 0) {
+			printf("TCP<%s\r\n", g_tcpOutBuf);
+			fflush(stdout);
+		}
+		g_tcpOutLen = 0;
+	}
+}
+
+static void PC_TCP_MirrorOutgoingBytes(const unsigned char* data, uint16 len)
+{
+	uint16 i;
+	char hex[8];
+	int hexLen;
+	if (data == NULL || len == 0)
+		return;
+	for (i = 0; i < len; i++) {
+		unsigned char b = data[i];
+		if (b == '\r')
+			continue;
+		if (b == '\n') {
+			PC_TCP_MirrorOutgoing_Flush();
+			continue;
+		}
+		if (b >= 32 && b <= 126) {
+			if (g_tcpOutLen < (int)sizeof(g_tcpOutBuf) - 1)
+				g_tcpOutBuf[g_tcpOutLen++] = (char)b;
+		} else {
+			hexLen = snprintf(hex, sizeof(hex), "\\x%02X", (unsigned)b);
+			if (g_tcpOutLen + hexLen < (int)sizeof(g_tcpOutBuf) - 1) {
+				memcpy(g_tcpOutBuf + g_tcpOutLen, hex, (size_t)hexLen);
+				g_tcpOutLen += hexLen;
+			}
+		}
+	}
+}
 
 static unsigned __stdcall PC_TCP_AcceptThread(void* param)
 {
@@ -179,10 +268,39 @@ int PC_TCP_TryReadByte(unsigned char* outByte)
 	return 1;
 }
 
+uint16 PC_TCP_WriteBytes(const unsigned char* data, uint16 len);
+
+int PC_Printf(const char* fmt, ...)
+{
+	char formatted[1024];
+	va_list args;
+	int written;
+
+	if (fmt == NULL)
+		return 0;
+
+	va_start(args, fmt);
+	written = vsnprintf(formatted, sizeof(formatted), fmt, args);
+	va_end(args);
+	if (written < 0)
+		return 0;
+	if (written > (int)sizeof(formatted) - 1)
+		written = (int)sizeof(formatted) - 1;
+
+	if (PC_TCP_WriteBytes((const unsigned char*)formatted, (uint16)written) == 0) {
+		fwrite(formatted, 1, (size_t)written, stdout);
+		fflush(stdout);
+	}
+
+	return written;
+}
+
 uint16 PC_TCP_WriteBytes(const unsigned char* data, uint16 len)
 {
 	int sent;
 	if (data == NULL || len == 0)
+		return 0;
+	if (!g_lastInputFromTcp)
 		return 0;
 	if (!PC_TCP_EnsureServer())
 		return 0;
@@ -200,6 +318,8 @@ uint16 PC_TCP_WriteBytes(const unsigned char* data, uint16 len)
 	else
 		printf("[PC SIM TCP] TX failed: %d\r\n", WSAGetLastError());
 #endif
+	if ((sent > 0) && g_lastInputFromTcp)
+		PC_TCP_MirrorOutgoingBytes(data, (uint16)sent);
 	return sent > 0 ? (uint16)sent : 0;
 }
 
@@ -1867,6 +1987,8 @@ char check_ch(int* ptrKEY)
 	if (PC_TCP_TryReadByte(&tcp_char))
 	{
 		received_char = (char)tcp_char;
+		g_lastInputFromTcp = 1;
+		PC_TCP_MirrorIncomingByte(tcp_char);
 		UDR0 = received_char;
 		USART0_RX_interrupt();
 		*ptrKEY = NO_PRESSED_BUTTONS;
@@ -1884,6 +2006,8 @@ char check_ch(int* ptrKEY)
 		*ptrKEY = NO_PRESSED_BUTTONS; //return "NO BUTTONS PRESSED", any button pressed - appropriate bit =0
 		if (received_char != 0)
 		{
+			g_lastInputFromTcp = 0;
+			g_tcpCmdEchoLen = 0;
 			//IK20260831 removed toupper  UDR0 = toupper(received_char); //place received char into UART data register to simulate UART reception
 			UDR0 = received_char; //place received char into UART data register to simulate UART reception
 			USART0_RX_interrupt(); //call UART RX interrupt handler to process received char
