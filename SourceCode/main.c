@@ -1190,7 +1190,7 @@ INTERRUPT void USART0_RX_interrupt(void)
 
 	else if (rt.operating_protocol == DNP3)
 	{
-#ifdef PC
+#if (defined TEST_TCP) && (defined PC)
 		static unsigned char pcDnpFirstByte = 0xFF;
 		if (pcDnpFirstByte != uart_byte) {
 			pcDnpFirstByte = uart_byte;
@@ -2113,12 +2113,14 @@ void Send_232(uint8 chars_to_send)
 	}
 #else // for PC
 	uint16 sent_count = PC_TCP_WriteBytes((const unsigned char*)wrk_str, chars_to_send);
+#if (defined TEST_TCP) && (defined PC)
 	printf("[DNP TX] req=%u sent=%u\r\nHex:", (unsigned)chars_to_send, (unsigned)sent_count);
 	for (wt = 0; wt < chars_to_send; wt++)
 	{
 		printf(" %02X", wrk_str[wt]);
 	}
 	printf("\r\n");
+#endif
 	if (sent_count == 0)
 	{
 		cputs("RawStr:");
@@ -3154,9 +3156,9 @@ void CalibrationSteps(uint16 RawADCcounts)
 
 	if (measurement_ID == ADC_RIPPLE_CURRENT)
 	{
-      float ripI;
+		float ripI;
 
-      if ((Display_Info.Status & DISP_SELECTED_3PH_BIT) == 0)	// if single phase selected
+		if ((Display_Info.Status & DISP_SELECTED_3PH_BIT) == 0)	// if single phase selected
 			CalStructPtr = &SysData.RippleCurr1ph;						// 1-phase address
 		else //if ((display_status & DISP_SELECTED_3PH_BIT))				// if three phase selected
 			CalStructPtr = &SysData.RippleCurr3ph;						// 3-phase address
@@ -4402,29 +4404,23 @@ void main(void)
 		{
 			if (rt.operating_protocol == DNP3)					// if in DNP
 			{
-#ifdef PC
 				uint8 pcDnpLength = rt.HostRxBuff[2];
 				uint8 pcDnpExpected = (pcDnpLength <= 50) ? (uint8)(pcDnpLength + 7) : 0;
+#if (defined TEST_TCP) && (defined PC)
 				printf("[DNP PARSE CHECK] status=%u count=%u ptr=%u len_field=%u expected=%u b0=0x%02X b1=0x%02X b2=0x%02X\r\n",
 					(unsigned)msg_status, (unsigned)num_of_inbytes, (unsigned)rt.HostRxBuffPtr,
 					(unsigned)pcDnpLength, (unsigned)pcDnpExpected,
 					(unsigned)(uint8)rt.HostRxBuff[0], (unsigned)(uint8)rt.HostRxBuff[1], (unsigned)(uint8)rt.HostRxBuff[2]);
-				if (pcDnpExpected == 0 || num_of_inbytes < pcDnpExpected)
-					pcDnpExpected = 0;
-				else
-					pcDnpExpected = 1;
-				if (pcDnpExpected == 1)
+#endif
+				if (pcDnpExpected > 0 && num_of_inbytes >= pcDnpExpected)
 				{
+#if (defined TEST_TCP) && (defined PC)
 					printf("[DNP PARSE] complete frame count=%u len_field=%u\r\n", (unsigned)num_of_inbytes, (unsigned)pcDnpLength);
+#endif
 					Parse_DNP_Msg();
 					msg_status = MSG_DONE;
 					num_of_inbytes = 0;
 				}
-#else
-				Parse_DNP_Msg();								// parse it as such
-				msg_status = MSG_DONE;							// tell all that its done
-				num_of_inbytes = 0;								// reset number of incoming bytes
-#endif
 			}
 
 			else if (rt.operating_protocol == MODBUS)			// if in Modbus

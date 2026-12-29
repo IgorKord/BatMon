@@ -102,7 +102,7 @@ static unsigned __stdcall PC_TCP_AcceptThread(void* param)
 			closesocket(g_tcpClient);
 		g_tcpClient = accepted;
 		LeaveCriticalSection(&g_tcpLock);
-#if true
+#ifdef TEST_TCP
 		printf("[PC SIM TCP] Client connected\r\n");
 #endif
 	}
@@ -147,7 +147,9 @@ static int PC_TCP_EnsureServer(void)
 	HANDLE threadHandle = (HANDLE)_beginthreadex(NULL, 0, PC_TCP_AcceptThread, NULL, 0, &threadId);
 	if (threadHandle)
 		CloseHandle(threadHandle);
+#ifdef TEST_TCP
 	printf("[PC SIM TCP] Listening on 127.0.0.1:%d\n", port);
+#endif
 	return 1;
 }
 
@@ -170,7 +172,7 @@ int PC_TCP_TryReadByte(unsigned char* outByte)
 	if (received != 1)
 		return 0;
 
-#if true
+#ifdef TEST_TCP
 	printf("[PC SIM TCP] RX 0x%02X\r\n", (unsigned char)byte);
 #endif
 	*outByte = (unsigned char)byte;
@@ -192,7 +194,7 @@ uint16 PC_TCP_WriteBytes(const unsigned char* data, uint16 len)
 	}
 	sent = send(g_tcpClient, (const char*)data, len, 0);
 	LeaveCriticalSection(&g_tcpLock);
-#if true
+#ifdef TEST_TCP
 	if (sent > 0)
 		printf("[PC SIM TCP] TX %d bytes\r\n", sent);
 	else

@@ -2105,7 +2105,7 @@ void Parse_DNP_Msg(void)
 		// --------- Get Destination Address -----
 		destination = rt.HostRxBuff[5] << 8;
 		destination = rt.HostRxBuff[4] | destination;
-#ifdef PC
+#if (defined TEST_TCP) && (defined PC)
 		printf("[DNP] len=%u ctrl=0x%02X dst=%u bytes=%u\r\n", (unsigned)length, (unsigned)control, (unsigned)destination, (unsigned)num_of_inbytes);
 #endif
 		// --------- Check address first ---------
@@ -2136,7 +2136,7 @@ void Parse_DNP_Msg(void)
 
 			if (received_crc == crc)
 			{
-#ifdef PC
+#if (defined TEST_TCP) && (defined PC)
 				printf("[DNP] header CRC ok: 0x%04X\r\n", (unsigned)crc);
 #endif
 				switch (control & 0x0F)									// get DLL function
@@ -2340,11 +2340,11 @@ void Parse_DNP_Msg(void)
 										send_dnp = SEND_NOTHING;
 									}
 								}else{
-#ifdef PC
+#if (defined TEST_TCP) && (defined PC)
 									printf("[DNP] payload CRC mismatch rx=0x%04X calc=0x%04X len=%u\r\n", (unsigned)received_crc, (unsigned)crc, (unsigned)length);
 #endif
-								  calibration_adc_counts = received_crc; // this frame is rejected, use adc counts to catch received_crc
-								  __no_operation();
+									calibration_adc_counts = received_crc; // this frame is rejected, use adc counts to catch received_crc
+									__no_operation();
 								}
 							}
 						}
@@ -2360,19 +2360,19 @@ void Parse_DNP_Msg(void)
 					break;
 				} // END SWITCH STATEMENT
 			} // END CRC GOOD
-#ifdef PC
+#if (defined TEST_TCP) && (defined PC)
 			else {
 				printf("[DNP] header CRC mismatch rx=0x%04X calc=0x%04X\r\n", (unsigned)received_crc, (unsigned)crc);
 			}
 #endif
 		} // END ADDRESS MATCH
-#ifdef PC
+#if (defined TEST_TCP) && (defined PC)
 		else {
 			printf("[DNP] destination mismatch dst=%u meter=%.0f\r\n", (unsigned)destination, SysData.NV_UI.meter_address);
 		}
 #endif
 	} // END LENGTH CHECK
-#ifdef PC
+#if (defined TEST_TCP) && (defined PC)
 	else {
 		printf("[DNP] frame length too large: %u\r\n", (unsigned)length);
 	}
