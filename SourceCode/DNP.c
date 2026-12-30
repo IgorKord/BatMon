@@ -1,3 +1,4 @@
+/*             */
 #include "DNP.h"
 
 //---- Event variables
@@ -1578,6 +1579,18 @@ void DNP_App(void)
 				case CmdGetCalRippleVoltage3High:
 					calibration_adc_counts = (Int32)(SysData.RippleVolts3ph.X2_highADCcounts + 0.5f);
 					break;
+				case CmdGetCalCurrentOut420Low:
+					calibration_adc_counts = (Int32)(SysData.CurrentOut_I420.X1_lowADCcounts + 0.5f);
+					break;
+				case CmdGetCalCurrentOut420High:
+					calibration_adc_counts = (Int32)(SysData.CurrentOut_I420.X2_highADCcounts + 0.5f);
+					break;
+				case CmdGetCalCurrentOut420Y1:
+					calibration_adc_counts = (Int32)(SysData.CurrentOut_I420.Y1_lowCalibrVal * 1000.0f + 0.5f);
+					break;
+				case CmdGetCalCurrentOut420Y2:
+					calibration_adc_counts = (Int32)(SysData.CurrentOut_I420.Y2_highCalibrVal * 1000.0f + 0.5f);
+					break;
 				default:
 					iien2 = PARAMETER_ERROR;
 					break;
@@ -2053,7 +2066,7 @@ uint8 WaitForMsgArrival(uint8 msg_length)
 	// PC simulation receives UART bytes via main loop polling (check_ch), not real ISR preemption.
 	// Never block here, otherwise new TCP bytes cannot be ingested while waiting.
 	return (num_of_inbytes >= msg_length);
-#else
+#else // ATMEL
 	while ((num_of_inbytes <= msg_length) 		// wait till rest of msg is available
 			&& (timer.Generic != 0))			// or it times out
 	{
@@ -2080,26 +2093,31 @@ void Parse_DNP_Msg(void)
 	WATCHDOG_RESET();
 	if (Existing.baud_rate <= (enum Baud_Rate_Setting)Baud_600)	// IK20250206 redefined enum - now it is the real BR, not the UBRR setting; this reverses < > logic.BR is BELOW 600. default Baud Rate is 19200
 		timer.Generic = 700;
+#ifdef PC
 	if (!WaitForMsgArrival(10))											// get the header
 	{
-#ifdef PC
 		// In PC mode continue accumulating bytes across loop iterations.
 		// Do not clear the receive buffer here.
-#endif
 		return;
 	}
+#else
+	WaitForMsgArrival(10);											// get the header
+#endif
 
 	// --------- Get Length ------------------
 	length = rt.HostRxBuff[2];
 	dnp_length = length;
 	if (length <= 50) // IK20250812 expected incoming transmission is not longer than 50 bytes
 	{
-		if (!WaitForMsgArrival(dnp_length)) {
 #ifdef PC
+		if (!WaitForMsgArrival(dnp_length)) {
 			// In PC mode continue accumulating bytes across loop iterations.
-#endif
 			return;
 		}
+#else
+		WaitForMsgArrival(dnp_length);
+#endif
+
 		  //--------- Get Control Byte ------------
 		control = rt.HostRxBuff[3];
 		// --------- Get Destination Address -----

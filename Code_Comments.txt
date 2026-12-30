@@ -1,4 +1,11 @@
 20261229
+Restored version which works
+20261229_501A_BM_FW_DNPcomm_works.zip
+
+Tested this FW 20261229_501A_BM_w_TCPsim-FW_DNPcommDNW.zip
+with BatMonTest C# form, the DNP sees message but does not response after added TCP simulation. 
+The same BatMonTest works with FW from 23-Dec-2026.
+
 Added TCP communication channel with this FW PC simulator, for co-debugging.
 BatMonSetup C# Simulator form still works with real FW v 2.5.
 BatMonTest C# also communicates with FW PC simulator via TCP

@@ -58,7 +58,7 @@ char FW_PartNumber[] = "826-509A";	// IK20230706 must be in RAM and not the char
 char FW_PartNumber[] = "826-501A";	// IK20230706 must be in RAM and not the char* for printf
 #endif //#ifdef LAST_GASP
 
-char FW_Date[] = "23-Dec-2026";		// IK20230706 must be in RAM for printf
+char FW_Date[] = "30-Dec-2026";		// IK20230706 must be in RAM for printf
 #define FW_ver_float ((float)(FW_VERSION) + 0.01f)/10.0f
 float CommFWversion;				// to be shown as float on LED, "3.0", initialization to 'FW_ver_float' in init()
 
@@ -1126,7 +1126,7 @@ INTERRUPT void USART0_RX_interrupt(void)
 {
 #ifdef PC
 	delay_us(1000);
-#endif
+#endif //PC
 	uart_byte = UDR0;
 	if (rt.operating_protocol == SETUP)                // if in startup mode check for a setup msg
 	{
@@ -1192,7 +1192,7 @@ INTERRUPT void USART0_RX_interrupt(void)
 #endif	/******TEST SIGNAL********************/
 	}
 
-	else if (rt.operating_protocol == DNP3)
+	else if ((rt.operating_protocol == DNP3) || (rt.operating_protocol == DNP3_16))
 	{
 #if (defined TEST_TCP) && (defined PC)
 		static unsigned char pcDnpFirstByte = 0xFF;
@@ -2134,7 +2134,7 @@ void Send_232(uint8 chars_to_send)
 		}
 		printf("\r\n");
 	}
-#endif
+#endif //PC
 } // end of Send_232()
 
 /********************************************************************/
@@ -3160,9 +3160,9 @@ void CalibrationSteps(uint16 RawADCcounts)
 
 	if (measurement_ID == ADC_RIPPLE_CURRENT)
 	{
-		float ripI;
+	  float ripI;
 
-		if ((Display_Info.Status & DISP_SELECTED_3PH_BIT) == 0)	// if single phase selected
+	  if ((Display_Info.Status & DISP_SELECTED_3PH_BIT) == 0)	// if single phase selected
 			CalStructPtr = &SysData.RippleCurr1ph;						// 1-phase address
 		else //if ((display_status & DISP_SELECTED_3PH_BIT))				// if three phase selected
 			CalStructPtr = &SysData.RippleCurr3ph;						// 3-phase address
@@ -4406,25 +4406,35 @@ void main(void)
 		// IK20251219 re-arranged protocol check in the order of likiness of use
 		if (msg_status == MSG_STARTED)							// New RS485 Msg?
 		{
-			if (rt.operating_protocol == DNP3)					// if in DNP
+			if ((rt.operating_protocol == DNP3) || (rt.operating_protocol == DNP3_16))					// if in DNP
 			{
+#ifdef PC
+				// On PC, bytes arrive via TCP polling (not UART ISR), so we must wait until
+				// the full frame has been ingested before calling Parse_DNP_Msg().
 				uint8 pcDnpLength = rt.HostRxBuff[2];
 				uint8 pcDnpExpected = (pcDnpLength <= 50) ? (uint8)(pcDnpLength + 7) : 0;
-#if (defined TEST_TCP) && (defined PC)
+  #if (defined TEST_TCP)
 				printf("[DNP PARSE CHECK] status=%u count=%u ptr=%u len_field=%u expected=%u b0=0x%02X b1=0x%02X b2=0x%02X\r\n",
 					(unsigned)msg_status, (unsigned)num_of_inbytes, (unsigned)rt.HostRxBuffPtr,
 					(unsigned)pcDnpLength, (unsigned)pcDnpExpected,
 					(unsigned)(uint8)rt.HostRxBuff[0], (unsigned)(uint8)rt.HostRxBuff[1], (unsigned)(uint8)rt.HostRxBuff[2]);
-#endif
+  #endif
 				if (pcDnpExpected > 0 && num_of_inbytes >= pcDnpExpected)
 				{
-#if (defined TEST_TCP) && (defined PC)
+  #if (defined TEST_TCP)
 					printf("[DNP PARSE] complete frame count=%u len_field=%u\r\n", (unsigned)num_of_inbytes, (unsigned)pcDnpLength);
-#endif
+  #endif
 					Parse_DNP_Msg();
 					msg_status = MSG_DONE;
 					num_of_inbytes = 0;
 				}
+#else // ATMEL
+				// On IAR hardware, WaitForMsgArrival() inside Parse_DNP_Msg() blocks
+				// until all bytes arrive via the UART ISR.
+				Parse_DNP_Msg();
+				msg_status = MSG_DONE;
+				num_of_inbytes = 0;
+#endif // PC
 			}
 
 			else if (rt.operating_protocol == MODBUS)			// if in Modbus
@@ -4532,7 +4542,7 @@ void main(void)
 
 		//if ((send_dnp != SEND_NOTHING) || (send_modbus != SEND_NOTHING) || (send_setup != SEND_NOTHING))
 		{
-			if ((rt.operating_protocol == DNP3) && (send_dnp != SEND_NOTHING))
+			if (((rt.operating_protocol == DNP3) || (rt.operating_protocol == DNP3_16)) && (send_dnp != SEND_NOTHING))
 				Send_DNP_Msg(send_dnp);            //yeh go send it
 			else send_dnp = SEND_NOTHING;
 			if ((rt.operating_protocol == MODBUS) && (send_modbus != MODBUS_SEND_NOTHING))

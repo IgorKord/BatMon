@@ -1073,6 +1073,10 @@ enum Alarm_Event_IDs {	// in Structure_defs.h: #define NUM_ALARMS  9	// Current 
 #define CmdGetCalRippleVoltage1High 62
 #define CmdGetCalRippleVoltage3Low  63
 #define CmdGetCalRippleVoltage3High 64
+#define CmdGetCalCurrentOut420Low   65  // X1 = 4mA  target, returned as Int32 mA
+#define CmdGetCalCurrentOut420High  66  // X2 = 20mA target, returned as Int32 mA
+#define CmdGetCalCurrentOut420Y1    67  // Y1 = PWM duty cycle for 4mA,  returned as Int32 x1000
+#define CmdGetCalCurrentOut420Y2    68  // Y2 = PWM duty cycle for 20mA, returned as Int32 x1000
 
 //IK20250205 new DNP and Modbus commands to control communication protocol
 #define ByteCmdSetAsciiProtocol     48  // Point 48 (0x30) - Exit DNP protocol, start ASCII_CMDS
