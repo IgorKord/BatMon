@@ -1,4 +1,3 @@
-/*             */
 #include "DNP.h"
 
 //---- Event variables

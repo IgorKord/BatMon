@@ -1,3 +1,9 @@
+20261230
+fixed DNP bug, tested with BatMon_test_3.0 @30-Dec-26, works and gives similar DNP does not confirm receiving cmd messages.
+NEXT STEPS:
+test ASCII calibration
+check why DNP does not acknowledge receiving calibration value commands
+
 20261229
 Restored version which works
 20261229_501A_BM_FW_DNPcomm_works.zip
